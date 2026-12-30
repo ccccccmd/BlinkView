@@ -42,6 +42,7 @@ class Website(unittest.TestCase):
         build.build(self.out, "test-owner/ImageViewer", releases, **kwargs)
         expected = {"index.html", "zh-CN/index.html", "logo.svg", "style.css",
                     "main.js", "landscape.css", "gallery.js"}
+        expected.update("assets/" + name for name in build.ASSETS)
         expected.update(f"media/{name}{suffix}.webp" for name in build.RIDGES
                         for suffix in ("", "-thumb"))
         expected.update(f"media/{shot}-{locale}{suffix}.webp" for shot, _ in build.SHOTS
@@ -78,6 +79,15 @@ class Website(unittest.TestCase):
             self.assertNotIn("/releases/download/", page)
             self.assertIn("blob/main/BUILD.md", page)
 
+    def test_deployment_keeps_the_project_path(self):
+        base = "https://test-owner.github.io/ImageViewer/"
+        build.build(self.out, "test-owner/ImageViewer", [release("v1.0.3")], site_url=base)
+        for subdir, locale in (("", "en"), ("zh-CN/", "zh")):
+            page = (self.out / subdir / "index.html").read_text("utf-8")
+            self.assertIn(f'<link rel="canonical" href="{base}{subdir}">', page)
+            self.assertIn(f'content="{base}media/summit-{locale}.webp"', page)
+            self.assertIn(f'content="{base}{subdir}"', page)
+
     def test_stable_downloads(self):
         current = release("v1.10.0")
         current["assets"][0]["browser_download_url"] = "https://invalid.example/test"
@@ -86,6 +96,31 @@ class Website(unittest.TestCase):
             self.assertNotIn("invalid.example", page)
             for filename in build.files("v1.10.0") + ["SHA256SUMS.txt"]:
                 self.assertIn("/releases/download/v1.10.0/" + filename, page)
+
+    def test_incomplete_upload_keeps_previous_stable(self):
+        stable = release("v1.0.3")
+        for missing in range(3):
+            next_release = release("v1.0.4")
+            del next_release["assets"][missing]
+            for page in self.pages([next_release, stable]):
+                self.assertNotIn("/releases/download/v1.0.4/", page)
+                self.assertIn("/releases/download/v1.0.3/SHA256SUMS.txt", page)
+
+    def test_versioned_manifest_and_no_downgrade(self):
+        stable = release("v2.0.0")
+        name = "BlinkView-v2.0.0-SHA256SUMS.txt"
+        stable["assets"][2]["name"] = name
+        for page in self.pages([release("v1.99.999"), stable, release("v2.1.0", draft=True)]):
+            self.assertIn("/releases/download/v2.0.0/" + name, page)
+            self.assertNotIn("/releases/download/v2.1.0/", page)
+
+    def test_highlighted_sample_data_matches_the_chart(self):
+        kind, first, fitted, memory = build.MEASUREMENTS[build.PROGRESSIVE]
+        self.assertEqual((kind, first, fitted, memory), ("JPEG", 69.38, 256.99, 10.91))
+        for page in self.pages([]):
+            for value, unit in ((first, "ms"), (fitted, "ms"), (memory, "MiB")):
+                self.assertIn(f' {value:.2f} {unit}"', page)
+            self.assertIn(f'class="highlight" data-values="{first},{fitted},{memory}"', page)
 
     def test_local_downloads(self):
         with self.assertRaises(FileNotFoundError):
@@ -102,8 +137,11 @@ class Website(unittest.TestCase):
 
         english, chinese = read("en"), read("zh")
         self.assertEqual(english.keys(), chinese.keys())
-        for key in ("chapters", "samples", "units", "photos"):
+        for key in ("chapters", "samples", "units", "photos", "explanations"):
             self.assertEqual(len(english[key]), len(chinese[key]))
+        for locale in (english, chinese):
+            self.assertEqual(len(locale["explanations"]), len(locale["units"]))
+            self.assertEqual(len(locale["samples"]), len(build.MEASUREMENTS))
 
     def test_disclaimer_matches_packaged_guide_and_setup(self):
         strings = (build.ROOT / "scripts/installer/strings.nsh").read_text("utf-8")

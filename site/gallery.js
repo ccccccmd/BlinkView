@@ -1,7 +1,8 @@
 // Show one photo at a time. The same image supplies both the sky and the ridge.
 (() => {
   const hero = document.querySelector('.hero');
-  const frames = [...hero.querySelectorAll('.scene')];
+  const ridges = hero.querySelectorAll('.crest');
+  const frames = [...hero.querySelectorAll('.scene')].map((sky, index) => [sky, ridges[index]]);
   const thumbs = [...hero.querySelectorAll('.thumbs button')];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let current = 0;
@@ -13,7 +14,7 @@
     const index = target = (position + frames.length) % frames.length;
     if (index === current) return;
     const next = frames[index];
-    const images = [...next.querySelectorAll('img')];
+    const images = [next[0], next[1].querySelector('img')];
     images.forEach(image => { image.loading = 'eager'; });
     await Promise.all(images.map(image => image.decode().catch(() => {})));
     if (serial !== turn) return;
@@ -25,23 +26,25 @@
     const backward = (index + 1) % frames.length === current;
     current = index;
     for (const frame of frames) {
-      frame.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
-      frame.hidden = frame !== previous && frame !== next;
+      for (const layer of frame) {
+        layer.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
+        layer.hidden = frame !== previous && frame !== next;
+      }
     }
     thumbs.forEach((thumb, i) => thumb.setAttribute('aria-pressed', String(i === index)));
     hero.querySelector('.counter').textContent = String(index + 1).padStart(2, '0') + ' / 03';
     hero.querySelector('.file').textContent = thumbs[index].dataset.name;
     if (!reduced.matches && next.animate) {
       const offset = Math.min(innerWidth * .045, 60) * (backward ? -1 : 1);
-      const enter = images.map(image => image.animate([
+      const enter = next.map(layer => layer.animate([
         { opacity: 0, transform: 'translateX(' + offset + 'px) scale(1.055)' },
         { opacity: 1, transform: 'none' },
       ], { duration: 520, easing: 'cubic-bezier(.2,.72,.23,1)' }));
-      previous.querySelectorAll('img').forEach(image => image.animate(
+      previous.forEach(layer => layer.animate(
         [{ opacity: 1 }, { opacity: 0 }], { duration: 380, fill: 'forwards' }));
       await enter[0].finished.catch(() => {});
     }
-    if (frames[current] !== previous) previous.hidden = true;
+    if (frames[current] !== previous) previous.forEach(layer => { layer.hidden = true; });
   }
 
   thumbs.forEach((button, index) => button.addEventListener('click', () => show(index)));

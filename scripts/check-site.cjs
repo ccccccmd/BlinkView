@@ -11,6 +11,27 @@ const types = { '.svg': 'image/svg+xml', '.css': 'text/css', '.js': 'text/javasc
   '.webp': 'image/webp', '.html': 'text/html; charset=utf-8' };
 const faults = [];
 
+async function checkChart(page, column) {
+  const expected = ['69.38', '256.99', '10.91'][column];
+  const active = page.locator('[data-metric][aria-pressed=true]');
+  assert((await active.getAttribute('aria-label')).includes(expected));
+  assert.equal(await page.locator('.highlight .value').textContent(), expected);
+  assert.equal(await active.locator('small').textContent(), column === 2 ? 'MiB' : 'ms');
+  const readings = await page.locator('[data-values]').evaluateAll((rows, index) => rows.map(row => ({
+    value: Number(row.dataset.values.split(',')[index]),
+    text: row.querySelector('.value').textContent,
+    width: row.querySelector('.bar rect').getBoundingClientRect().width,
+    track: row.querySelector('.bar').getBoundingClientRect().width,
+  })), column);
+  assert.equal(readings.length, 7);
+  const max = column === 2 ? 10.91 : 256.99;
+  for (const item of readings) {
+    assert.equal(item.text, item.value.toFixed(2));
+    assert(item.track > 0 && Math.abs(item.width - item.track * item.value / max) < 1,
+      'Bar length must match its label regardless of scroll position');
+  }
+}
+
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost');
   const name = url.pathname.slice(prefix.length) || 'index.html';
@@ -51,12 +72,20 @@ async function verify(browser, lang, width, height) {
   await checkSize();
   assert.equal(await page.locator('html').getAttribute('lang'), lang);
   assert.equal(await page.locator('h1').count(), 1);
+  await page.waitForSelector('[data-moment-mounted]', { state: 'attached' });
+  await page.keyboard.press('Tab');
+  assert(await page.locator('.skip').evaluate(link => {
+    const rect = link.getBoundingClientRect();
+    return document.activeElement === link && document.elementFromPoint(rect.x + 8, rect.y + 8) === link;
+  }), 'The skip link should be the first visible Tab target');
+  await checkChart(page, 0);
   const cta = await page.locator('.actions .btn--primary').boundingBox();
   assert(cta.y + cta.height <= height, 'Download must be visible at ' + width);
   assert.equal(await page.locator('#menu').isVisible(), mobile);
   if (mobile) {
-    await page.locator('#menu').click();
+    await page.locator('#menu').press('Enter');
     assert(await page.locator('#navigation').isVisible());
+    assert(await page.locator('#navigation a').first().evaluate(el => el === document.activeElement));
     await page.keyboard.press('Escape');
     assert(!await page.locator('#navigation').isVisible());
   }
@@ -72,6 +101,21 @@ async function verify(browser, lang, width, height) {
   await page.waitForFunction(() => document.querySelectorAll('.scene:not([hidden])').length === 1 &&
     !document.querySelector('.scene.dune').hidden);
   assert.equal(await page.locator('.thumbs [aria-pressed=true]').count(), 1);
+  assert.equal(await page.locator('.crest:not([hidden])').count(), 1);
+  const offsets = await page.evaluate(() => {
+    const sky = document.querySelector('.scene.dune');
+    const ridge = document.querySelector('.crest.dune img');
+    const style = getComputedStyle(sky);
+    const r = ridge.getBoundingClientRect();
+    const s = sky.getBoundingClientRect();
+    const [px, py] = style.objectPosition.split(' ').map(parseFloat);
+    const ratio = sky.naturalWidth / sky.naturalHeight;
+    const size = Math.max(s.height, s.width / ratio);
+    const x = (s.width - size * ratio) * px / 100;
+    const y = (s.height - size) * py / 100;
+    return [sky.currentSrc === ridge.currentSrc, r.height - size, r.x - s.x - x, r.y - s.y - y];
+  });
+  assert(offsets[0] && offsets.slice(1).every(delta => Math.abs(delta) < 1), 'Panorama alignment ' + offsets);
   if (reduced) {
     assert.equal(await page.evaluate(() => document.getAnimations().filter(a => a.playState === 'running').length), 0);
   }
@@ -91,14 +135,10 @@ async function verify(browser, lang, width, height) {
   await page.keyboard.press('Escape');
   await page.waitForSelector('dialog[open]', { state: 'detached' });
   assert(await page.locator('#s0 a').evaluate(el => el === document.activeElement));
-  const initial = await page.locator('.bar i').first().evaluate(el => el.style.width);
   for (const [index, reading] of [[1, '81.66'], [2, '9.42'], [0, '72.37']]) {
     await page.locator('[data-metric]').nth(index).click();
     assert.equal(await page.locator('.value').first().textContent(), reading);
-    if (index === 1) {
-      const full = await page.locator('.bar i').first().evaluate(el => el.style.width);
-      assert(parseFloat(full) > parseFloat(initial), 'Both timing views must use one scale');
-    }
+    await checkChart(page, index);
   }
   for (const summary of await page.locator('summary').all()) await summary.click();
   await checkSize();

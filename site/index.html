@@ -6,23 +6,37 @@
 <title>BlinkView · $title</title>
 <meta name="description" content="$description">
 <meta name="page-type" content="software">
+<meta name="site-kind" content="software">
 <meta name="theme-color" content="#131d32">
 <meta property="og:type" content="website">
 <meta property="og:title" content="BlinkView · $title">
 <meta property="og:description" content="$description">
 <meta property="og:image" content="$social">
+<meta name="twitter:card" content="summary_large_image">
+$page_meta
 <link rel="alternate" hreflang="zh-CN" href="${base}zh-CN/index.html">
 <link rel="alternate" hreflang="en" href="${base}index.html">
 <link rel="icon" href="${base}logo.svg" type="image/svg+xml">
 <link rel="preload" href="${base}media/alpine.webp" as="image" fetchpriority="high">
 <link rel="stylesheet" href="${base}style.css">
 <link rel="stylesheet" href="${base}landscape.css">
-<script>document.documentElement.classList.add('m-enter')</script>
+<link rel="stylesheet" href="${base}assets/motion/motion.css">
+<link rel="stylesheet" href="${base}assets/moments/counter-rolls/moment.css">
+<script>
+  // Browser module imports require HTTP. File previews keep all controls available.
+  if (location.protocol !== 'file:') {
+    document.documentElement.classList.add('m-enter');
+    document.documentElement.classList.add('mo-js');
+    setTimeout(() => document.documentElement.classList.add('m-enter-done'), 700);
+    setTimeout(() => document.documentElement.classList.add('mo-safe'), 2500);
+    import('./${base}assets/motion/motion.js').catch(() => document.documentElement.classList.remove('m-enter'));
+    import('./${base}assets/moments/moments.js').catch(() => document.documentElement.classList.remove('mo-js'));
+  }
+</script>
 <script src="${base}main.js" defer></script>
 <script src="${base}gallery.js" defer></script>
 </head>
 <body id="top">
-<a class="skip" href="#content">$skip</a>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="windows" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 2h9.3v9.3H2zm10.7 0H22v9.3h-9.3zM2 12.7h9.3V22H2zm10.7 0H22V22h-9.3z"/></symbol>
   <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
@@ -34,6 +48,7 @@
   <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
 </svg>
 <header class="nav">
+  <a class="skip" href="#content">$skip</a>
   <div class="wrap nav__bar">
     <a class="brand" href="#top"><img src="${base}logo.svg" alt="" width="36" height="36">BlinkView</a>
     <nav class="nav__links" id="navigation" aria-label="$navigation">
@@ -46,38 +61,41 @@
     </div>
   </div>
 </header>
-<main id="content">
+<main id="content" tabindex="-1">
   <section class="hero" data-enter aria-labelledby="hero-h">
-    <div class="landscapes" aria-hidden="true">$landscapes</div>
+    $landscapes
     <div class="wrap">
-      <h1 class="wordmark" id="hero-h">
-        <span class="sr">BlinkView · $title</span>
-        <svg viewBox="0 -2 569 101" aria-hidden="true" fill-rule="evenodd">
-          <path d="M2 4H40C59 4 71 13 71 28Q71 43 58 48C70 52 75 59 75 70C75 87 63 96 43 96H2ZM22 20V41H39C47 41 51 37 51 30S46 20 38 20ZM22 56V80H41C50 80 55 76 55 68S50 56 41 56Z"/>
-          <path d="M82 3H101V96H82ZM110 27H129V96H110Z"/><circle cx="119.5" cy="10" r="10.4"/>
-          <path d="M138 27H156V37C160 30 168 25 178 25C194 25 204 36 204 53V96H185V57C185 46 180 41 172 41C162 41 157 48 157 58V96H138Z"/>
-          <path d="M213 3H232V55L256 27H279L252 56L281 96H258L239 69L232 77V96H213Z"/>
-          <path d="M273 4H295L318 74L341 4H362L329 96H306Z"/>
-          <path d="M366 27H385V96H366Z"/><circle cx="375.5" cy="10" r="10.4"/>
-          <path d="M411 67C412 78 418 83 428 83C435 83 440 80 442 75H460C457 89 444 98 427 98C406 98 392 84 392 62C392 40 407 25 427 25C449 25 461 40 461 62V67ZM411 54H442C441 45 436 40 427 40C419 40 413 45 411 54Z"/>
-          <path d="M461 27H481L493 74L505 27H524L537 74L549 27H568L547 96H527L514 52L502 96H482Z"/>
-        </svg>
-      </h1>
-      <div class="hero__base">
-        <div class="actions">
-          <p class="hero__lead">$headline</p>
-          <div class="btn-row">
-            <a class="btn btn--primary" href="$download_link"><svg aria-hidden="true"><use href="#$action_icon"/></svg>$action</a>
-            <a class="btn btn--secondary" href="$portable_link">$portable<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      <div class="hero-text">
+        <h1 class="wordmark" id="hero-h">
+          <span class="sr">BlinkView · $title</span>
+          <svg viewBox="0 -2 569 101" aria-hidden="true" fill-rule="evenodd">
+            <path d="M2 4H40C59 4 71 13 71 28Q71 43 58 48C70 52 75 59 75 70C75 87 63 96 43 96H2ZM22 20V41H39C47 41 51 37 51 30S46 20 38 20ZM22 56V80H41C50 80 55 76 55 68S50 56 41 56Z"/>
+            <path d="M82 3H101V96H82ZM110 27H129V96H110Z"/><circle cx="119.5" cy="10" r="10.4"/>
+            <path d="M138 27H156V37C160 30 168 25 178 25C194 25 204 36 204 53V96H185V57C185 46 180 41 172 41C162 41 157 48 157 58V96H138Z"/>
+            <path d="M213 3H232V55L256 27H279L252 56L281 96H258L239 69L232 77V96H213Z"/>
+            <path d="M273 4H295L318 74L341 4H362L329 96H306Z"/>
+            <path d="M366 27H385V96H366Z"/><circle cx="375.5" cy="10" r="10.4"/>
+            <path d="M411 67C412 78 418 83 428 83C435 83 440 80 442 75H460C457 89 444 98 427 98C406 98 392 84 392 62C392 40 407 25 427 25C449 25 461 40 461 62V67ZM411 54H442C441 45 436 40 427 40C419 40 413 45 411 54Z"/>
+            <path d="M461 27H481L493 74L505 27H524L537 74L549 27H568L547 96H527L514 52L502 96H482Z"/>
+          </svg>
+        </h1>
+        <div class="foreground" aria-hidden="true">$ridges</div>
+        <div class="hero__base">
+          <div class="actions">
+            <p class="hero__lead">$headline</p>
+            <div class="btn-row">
+              <a class="btn btn--primary" href="$download_link"><svg aria-hidden="true"><use href="#$action_icon"/></svg>$action</a>
+              <a class="btn btn--secondary" href="$portable_link">$portable<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+            </div>
+            <p class="release">$info</p>
           </div>
-          <p class="release">$info</p>
-        </div>
-        <div class="reel" role="group" aria-label="$gallery">
-          <div class="thumbs">$thumbs</div>
-          <div class="caption">
-            <p aria-live="polite" aria-atomic="true"><span class="counter">01 / 03</span><span class="file">$first_name</span></p>
-            <button aria-label="$previous" class="prev"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
-            <button aria-label="$next" class="next"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          <div class="reel" role="group" aria-label="$gallery">
+            <div class="caption">
+              <output aria-live="polite" aria-atomic="true"><span class="counter">01 / 03</span><span class="file">$first_name</span></output>
+              <button aria-label="$previous" class="prev"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+              <button aria-label="$next" class="next"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+            </div>
+            <div class="thumbs">$thumbs</div>
           </div>
         </div>
       </div>
@@ -86,10 +104,12 @@
   <section class="tour inv" id="features" aria-labelledby="tour-h">
     <div class="wrap">
       <h2 id="tour-h">$tour</h2>
-      <p class="intro">$lead</p>
-      <div class="guide">
-        <div class="chapters" role="tablist" aria-label="$features" aria-orientation="vertical">
-          $chapters
+      <div class="guide split">
+        <div class="guide-copy">
+          <p class="intro">$lead</p>
+          <div class="chapters" role="tablist" aria-label="$features" aria-orientation="vertical">
+            $chapters
+          </div>
         </div>
         <div class="stage">$frames</div>
       </div>
@@ -98,55 +118,56 @@
   <section id="performance" aria-labelledby="speed-h">
     <div class="wrap">
       <h2 id="speed-h">$speed</h2>
-      <div class="results">
+      <div class="results split">
         <div class="context">
-          <p>$explain</p>
-          <p class="notes">$hardware</p>
+          <p id="sample" class="sample">$example</p>
+          <div class="switch" role="group" aria-labelledby="sample" data-moment="counter-rolls" data-moment-opts='{"duration":460,"stagger":50}'>
+            $metrics
+          </div>
+          <p class="meaning" data-explanations="$explanations">$explain</p>
           <details><summary>$method</summary><p>$conditions</p><p>$memory</p></details>
         </div>
-        <figure class="chart" aria-labelledby="unit">
-          <div class="switch" role="group" aria-label="$performance">
-            <button data-metric="0" aria-pressed="true">$first</button>
-            <button data-metric="1" aria-pressed="false">$full</button>
-            <button data-metric="2" aria-pressed="false">$private</button>
-          </div>
-          <figcaption id="unit" aria-live="polite" data-metrics="$units">$unit</figcaption>
+        <figure class="chart" data-visual aria-labelledby="unit">
+          <p id="unit" aria-live="polite" aria-atomic="true" data-metrics="$units">$unit</p>
           <ul class="rows">$rows</ul>
+          <p class="notes">$hardware</p>
         </figure>
       </div>
     </div>
   </section>
-  <section id="install" aria-labelledby="install-h">
-    <div class="wrap">
+</main>
+<footer id="install" class="closing footer" aria-labelledby="install-h">
+  <div class="wrap">
+    <div class="install">
       <h2 id="install-h">$start</h2>
-      <div class="options">
-        <div>
-          <h3><svg aria-hidden="true"><use href="#box"/></svg>$installer</h3><p>$setup_note</p>
-          <a class="btn btn--primary" href="$download_link"><svg aria-hidden="true"><use href="#$action_icon"/></svg>$action</a>
+      <div class="install-content split">
+        <div class="options">
+          <div>
+            <h3><svg aria-hidden="true"><use href="#box"/></svg>$installer</h3><p>$setup_note</p>
+            <a class="btn btn--primary" href="$download_link"><svg aria-hidden="true"><use href="#$action_icon"/></svg>$action</a>
+          </div>
+          <div>
+            <h3><svg aria-hidden="true"><use href="#folder"/></svg>$zip</h3><p>$zip_note</p>
+            <a class="btn btn--secondary" href="$portable_link">$portable<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          </div>
         </div>
-        <div>
-          <h3><svg aria-hidden="true"><use href="#folder"/></svg>$zip</h3><p>$zip_note</p>
-          <a class="btn btn--secondary" href="$portable_link">$portable<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <div class="qa">
+          <details><summary>$formats_q</summary><p>$formats_a</p></details>
+          <details><summary>$defaults_q</summary><p>$defaults_a</p></details>
+          <details><summary>$safety_q</summary><p>$safety_a $hash_link</p></details>
+          <details><summary>$disclaimer_q</summary><p>$disclaimer_a</p></details>
+          <details><summary>$language_q</summary><p>$language_a</p></details>
+          <details><summary>$credits_q</summary><p>$credits</p></details>
         </div>
-      </div>
-      <div class="qa">
-        <details><summary>$formats_q</summary><p>$formats_a</p></details>
-        <details><summary>$defaults_q</summary><p>$defaults_a</p></details>
-        <details><summary>$safety_q</summary><p>$safety_a $hash_link</p></details>
-        <details><summary>$disclaimer_q</summary><p>$disclaimer_a</p></details>
-        <details><summary>$language_q</summary><p>$language_a</p></details>
-        <details><summary>$credits_q</summary><p>$credits</p></details>
       </div>
     </div>
-  </section>
-</main>
-<footer class="closing footer">
-  <div class="wrap">
-    <a class="brand" href="#top"><img src="${base}logo.svg" loading="lazy" alt="" width="30" height="30">BlinkView</a>
-    <nav aria-label="$project">
-      <a href="$repo">GitHub</a><a href="$manual">$usage</a><a href="$notes">$changes</a>
-      <a href="$contributing">$contribute</a><a href="$license">Apache 2.0</a>
-    </nav>
+    <div class="colophon">
+      <a class="brand" href="#top"><img src="${base}logo.svg" loading="lazy" alt="" width="30" height="30">BlinkView</a>
+      <nav aria-label="$project">
+        <a href="$repo">GitHub</a><a href="$manual">$usage</a><a href="$notes">$changes</a>
+        <a href="$contributing">$contribute</a><a href="$license">Apache 2.0</a>
+      </nav>
+    </div>
   </div>
 </footer>
 <dialog id="preview" aria-label="$preview">

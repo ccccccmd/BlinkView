@@ -1,5 +1,7 @@
 # Website · 官网
 
+[English](https://ccccccmd.github.io/BlinkView/) · [简体中文](https://ccccccmd.github.io/BlinkView/zh-CN/)
+
 The static site has an English home page and a Simplified Chinese page under `zh-CN/`. Both pages work under a GitHub project path. There are no runtime dependencies, analytics scripts or third-party font requests.
 
 首页用英文，简体中文版位于 `zh-CN/`。两页共用一份模板。页面不依赖前端框架，不加载外部字体或统计脚本。
@@ -29,11 +31,17 @@ The Pages workflow only runs for a public repository. In a private repository, C
 Pages 仅在公开仓库中运行。仓库为私有时，CI 构建并检查网站，跳过部署。预览请用上面的本地命令。
 
 1. In **Settings → Pages → Build and deployment**, select **GitHub Actions**. Run the [Pages workflow](../.github/workflows/pages.yml) manually once, or push a website change to `main`.
-2. The build reads release metadata. It links to the highest complete stable `vX.Y.Z` release among the latest 50 releases. The installer and ZIP must match the tag and both must have finished uploading. A checksum link appears when a matching manifest is present.
+2. The build selects the highest complete stable `vX.Y.Z` version among the latest 50 releases. The installer, portable ZIP and SHA-256 manifest must all be uploaded and nonempty. A missing file leaves the previous complete release in place.
 3. The workflow uploads only `dist/site` to Pages. A separate job deploys it. A published, edited or removed release refreshes the links. When adding assets after a release has been published, run Pages again.
 4. The [CI workflow](../.github/workflows/ci.yml) builds packages for review. It never creates a release. Upload the installer, ZIP and `SHA256SUMS.txt` from the same verified CI build to a GitHub Release.
 
-在仓库「设置 → Pages」里将来源选为 GitHub Actions，手动运行一次 Pages 工作流，或向 `main` 推送网站改动。工作流根据最近 50 个发布记录选择版本号最高、两个下载包都完整的正式版本。草稿、预发布和缺包版本不会出现在下载入口。后补附件时需重跑 Pages。CI 只生成待检查的产物。正式发布时请使用同一次构建的安装包、便携包和校验文件。
+在仓库「设置 → Pages」里将来源选为 GitHub Actions，手动运行一次 Pages 工作流，或向 `main` 推送网站改动。官网从最近 50 个发行版中选取版本号最高、安装包、便携包和校验文件均已上传的正式版。新版本缺少文件时，继续提供上一份完整下载。草稿和预发布不进入官网。后补附件时需重跑 Pages。发布步骤见[发版检查清单](releasing.md)。
+
+## Motion · 动效
+
+The website uses motion styles, an entrance script and a counter from [taste-skill 2.5.1](https://github.com/Leonxlnx/taste-skill/tree/f6b76575f949707b4e3c37cd86cb44b0b98643e8/assets). The files in `site/assets` retain their [MIT license](../site/assets/LICENSE.txt). Only the website loads them. The viewer and installer do not include them.
+
+首屏入场、悬停反馈和数字滚动使用以上 MIT 许可文件。系统开启减少动态效果时，页面直接显示最终状态。离线双击普通构建的 HTML 文件仍可切图、放大和切换图表，完整入场效果需要通过 HTTP 预览。
 
 ## Site content · 页面内容
 

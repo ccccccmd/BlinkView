@@ -10,7 +10,12 @@ function setMenu(open) {
   menu.setAttribute('aria-expanded', String(open));
   nav.classList.toggle('open', open);
 }
-menu.addEventListener('click', () => setMenu(!nav.classList.contains('open')));
+menu.addEventListener('click', event => {
+  const open = !nav.classList.contains('open');
+  setMenu(open);
+  if (open && !event.detail) nav.querySelector('a').focus();
+});
+matchMedia('(min-width: 861px)').addEventListener('change', () => setMenu(false));
 document.addEventListener('click', event => {
   if (!menu.contains(event.target)) setMenu(false);
 });
@@ -99,16 +104,21 @@ tabs.forEach((tab, i) => {
 const metrics = all('[data-metric]');
 const rows = all('[data-values]');
 const units = $('#unit').dataset.metrics.split('|');
+const meaning = $('.meaning');
+const explanations = meaning.dataset.explanations.split('|');
+const samples = rows.map(row => row.dataset.values.split(',').map(Number));
+const timeMax = Math.max(...samples.flatMap(values => values.slice(0, 2)));
+const memoryMax = Math.max(...samples.map(values => values[2]));
 metrics.forEach((button, index) => {
   button.addEventListener('click', () => {
-    const values = rows.map(row => Number(row.dataset.values.split(',')[index]));
-    const ceiling = index === 2 ? Math.max(...values)
-      : Math.max(...rows.flatMap(row => row.dataset.values.split(',').slice(0, 2).map(Number)));
+    const ceiling = index === 2 ? memoryMax : timeMax;
     metrics.forEach(control => control.setAttribute('aria-pressed', String(control === button)));
     $('#unit').textContent = units[index];
+    meaning.textContent = explanations[index];
     rows.forEach((row, i) => {
-      row.querySelector('.value').textContent = values[i].toFixed(2);
-      row.querySelector('i').style.width = (values[i] * 100 / ceiling) + '%';
+      const value = samples[i][index];
+      row.querySelector('.value').textContent = value.toFixed(2);
+      row.querySelector('rect').setAttribute('width', (value * 100 / ceiling) + '%');
     });
   });
 });

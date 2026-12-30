@@ -23,6 +23,12 @@ MEASUREMENTS = [
     ("PNG", 55.91, 55.91, 4.94),
 ]
 SHOTS = [("summit", "1"), ("film", "G"), ("reader", "W"), ("reader2", "PgDn")]
+PROGRESSIVE = 5  # 6000 × 4000, the sample highlighted in the comparison.
+ASSETS = (
+    "LICENSE.txt", "motion/motion.css", "motion/motion.js", "moments/lib.js",
+    "moments/moments.js", "moments/counter-rolls/moment.css",
+    "moments/counter-rolls/moment.js",
+)
 
 # Pixel coordinates on 1860 x 846. Only the part crossing the wordmark is clipped.
 RIDGES = {
@@ -42,7 +48,7 @@ RIDGES = {
 
 
 def gallery(titles, base):
-    layers, thumbs = [], []
+    layers, ridges, thumbs = [], [], []
     for i, ((name, ridge), title) in enumerate(zip(RIDGES.items(), titles, strict=True)):
         src = f"{base}media/{name}.webp"
         priority = "low" if i else "high"
@@ -51,22 +57,25 @@ def gallery(titles, base):
         image = f'<img src="{src}" alt="" width="1860" height="846" fetchpriority="{priority}"'
         if i:
             image += ' loading="lazy"'
-        layers.append(
-            f'<div class="scene {name}"{state}>{image}>{image} class="ridge" '
+        layers.append(f'{image} class="scene {name}" aria-hidden="true"{state}>')
+        ridges.append(
+            f'<div class="crest {name}"{state}>{image} class="ridge" '
             f'style="clip-path:polygon(0 100%, {points}, 100% 100%)"></div>'
         )
         thumbs.append(
             f'<button data-name="{title}" aria-label="{title}" aria-pressed="{str(not i).lower()}">'
             f'<img src="{base}media/{name}-thumb.webp" alt="" width="192" height="88"></button>'
         )
-    return "\n".join(layers), "\n".join(thumbs)
-
-
+    return "\n".join(layers), "\n".join(ridges), "\n".join(thumbs)
 
 
 def files(tag):
     prefix = f"BlinkView-{tag}-win-x64"
     return [prefix + "-Setup.exe", prefix + ".zip"]
+
+
+def manifests(tag):
+    return (f"BlinkView-{tag}-SHA256SUMS.txt", "SHA256SUMS.txt")
 
 
 def release_assets(releases):
@@ -77,7 +86,7 @@ def release_assets(releases):
         if release["draft"] or release["prerelease"] or not re.fullmatch(r"v\d+\.\d+\.\d+", tag, re.ASCII):
             continue
         names = {a["name"] for a in release["assets"] if a["state"] == "uploaded" and a["size"] > 0}
-        if names.issuperset(files(tag)):
+        if names.issuperset(files(tag)) and not names.isdisjoint(manifests(tag)):
             candidates.append((tuple(map(int, tag[1:].split("."))), tag, names))
     return max(candidates, default=(None, None, set()))[1:]
 
@@ -95,7 +104,7 @@ def tour(data, base, code):
         )
         frames.append(
             f'<div role="tabpanel" id="s{index}" aria-labelledby="t{index}"{hidden}>'
-            f'<a class="enlarge" href="{href}"><img src="{href}" loading="lazy" alt="{alt}" '
+            f'<a class="enlarge m-zoom" href="{href}"><img src="{href}" loading="lazy" alt="{alt}" '
             f'srcset="{base}media/{shot}-{code}-small.webp 700w, {href} {width}w" '
             f'sizes="(max-width: 960px) 90vw, (max-width: 1500px) 59vw, 900px" '
             f'width="{width}" height="{height}">'
@@ -104,13 +113,29 @@ def tour(data, base, code):
     return "\n".join(buttons), "\n".join(frames)
 
 
+def metric_buttons(data):
+    labels = [data["first"], data["full"], data["private"]]
+    values = MEASUREMENTS[PROGRESSIVE][1:]
+    buttons = []
+    for i, (label, value, unit) in enumerate(zip(labels, values, ("ms", "ms", "MiB"), strict=True)):
+        buttons.append(
+            f'<button data-metric="{i}" aria-pressed="{str(i == 0).lower()}" '
+            f'aria-label="{label} {value:.2f} {unit}"><span>{label}</span>'
+            f'<span class="stat" aria-hidden="true"><span class="t-stat">{value:.2f}</span>'
+            f'<small>{unit}</small></span></button>'
+        )
+    return "\n".join(buttons)
+
+
 def chart(labels):
     maximum = max(max(row[1:3]) for row in MEASUREMENTS)
     rows = []
     for label, (kind, first, full, memory) in zip(labels, MEASUREMENTS, strict=True):
+        highlight = ' class="highlight"' if len(rows) == PROGRESSIVE else ""
         rows.append(
-            f'<li data-values="{first},{full},{memory}"><span>{label} · {kind}</span>'
-            f'<span class="bar"><i style="width:{100 * first / maximum:.2f}%"></i></span>'
+            f'<li{highlight} data-values="{first},{full},{memory}"><span>{label} · {kind}</span>'
+            f'<svg class="bar" aria-hidden="true"><rect width="{100 * first / maximum:.2f}%" '
+            'height="100%" rx="2"/></svg>'
             f'<span class="value">{first:.2f}</span></li>'
         )
     return "\n".join(rows)
@@ -127,13 +152,24 @@ def render(out, repository, code, tag, assets, local=False, site_url=""):
     manual = tree + ("README.zh-CN.md" if zh else "README.md")
     chapters, frames = tour(data, base, code)
     labels = chart(data["samples"])
-    landscapes, thumbs = gallery(data["photos"], base)
+    landscapes, ridges, thumbs = gallery(data["photos"], base)
+    meta = []
+    if site_url:
+        canonical = escape(site_url.rstrip("/")) + ("/zh-CN/" if zh else "/")
+        meta.extend([f'<link rel="canonical" href="{canonical}">',
+                     f'<meta property="og:url" content="{canonical}">'])
+        for path in ASSETS:
+            if path.endswith(".js"):
+                meta.append(f'<link rel="modulepreload" href="{base}assets/{path}">')
     data.update(
+        page_meta="\n".join(meta),
         base=base, code=code, lang="zh-CN" if zh else "en", other="en" if zh else "zh-CN",
         alternate="../index.html" if zh else "zh-CN/index.html",
         repo=repo, manual=manual, notes=tree + "CHANGELOG.md", contributing=tree + "CONTRIBUTING.md",
         license=tree + "LICENSE", chapters=chapters, frames=frames, rows=labels,
-        landscapes=landscapes, thumbs=thumbs, first_name=data["photos"][0],
+        landscapes=landscapes, ridges=ridges, thumbs=thumbs, first_name=data["photos"][0],
+        metrics=metric_buttons(data), explain=data["explanations"][0],
+        explanations=escape("|".join(data["explanations"])),
         unit=data["units"][0], units="|".join(data["units"]),
         social=(escape(site_url.rstrip("/")) + "/" if site_url else base) + f"media/summit-{code}.webp",
         hash_link="",
@@ -143,7 +179,7 @@ def render(out, repository, code, tag, assets, local=False, site_url=""):
         setup, portable = files(tag)
         data.update(download_link=prefix + setup, portable_link=prefix + portable, action_icon="windows",
                     info=f'{tag} · Windows 11 x64 · {data["free"]}')
-        for name in (f"BlinkView-{tag}-SHA256SUMS.txt", "SHA256SUMS.txt"):
+        for name in manifests(tag):
             if name in assets:
                 data["hash_link"] = f'<a href="{prefix}{name}">{data["hash"]}</a>'
                 break
@@ -169,6 +205,10 @@ def build(out, repository, releases, local=False, site_url=""):
     else:
         tag, assets = release_assets(releases)
     (out / "media").mkdir(parents=True, exist_ok=True)
+    for name in ASSETS:
+        target = out / "assets" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(SITE / "assets" / name, target)
     for path in (SITE / "style.css", SITE / "main.js", SITE / "gallery.js", SITE / "landscape.css",
                  ROOT / "assets" / "logo.svg"):
         shutil.copyfile(path, out / path.name)
