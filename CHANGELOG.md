@@ -1,5 +1,13 @@
 # Changelog · 更新记录
 
+## 1.1.0
+
+- Press S or choose Settings from the right-click menu to save your language, mouse wheel, toolbar and pixel rendering defaults.
+- The wheel can now switch photos. Ctrl + wheel still zooms. In fit-width mode the wheel scrolls through the current image.
+- Saving preferences stores only these four options. BlinkView keeps no history of opened images.
+
+按 S 或在右键菜单里选「设置」，可保存界面语言、滚轮操作、工具栏显示方式和放大效果。滚轮可改为翻图，Ctrl + 滚轮仍可缩放。适宽阅读时滚轮只在当前图片内滚动。配置文件只保存这四项，不记录看过的图片。
+
 ## 1.0.5
 
 - When a scaled JPEG is still much larger than the window, BlinkView can now resize it in strips. Full-resolution copy and detail views keep their original pixels.

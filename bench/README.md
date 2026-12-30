@@ -4,6 +4,7 @@ Run the commands below in a Windows interactive session after the [build](../BUI
 
 - **smoke** checks navigation, damaged images, the filmstrip, rotation, preview, detail and closing during a decode. The reported GPU flag shows whether Direct2D was available.
 - **controls** checks alpha, transforms, Unicode paths, explicit selection and reload. **reading** checks the eight EXIF orientations, reading map, final row and toolbar visibility. Use a wide window for the map.
+- **preferences** checks saving, cancellation, wheel behavior, the smallest window and failed writes with a disposable profile.
 - **stress** uses 10,000 filenames backed by a few PNGs to exercise folder handling and rapid navigation.
 - **startup** measures process launch to first and final fitted frame. **interaction** measures in-window response to input. Add `--settle` to the startup command for a separate memory pass. The harness uses `--desktop` to isolate the test desktop and `--trace-only` to avoid observer redraws. See [results and methodology](../docs/performance.md).
 
@@ -16,11 +17,13 @@ $exe = 'target/release/BlinkView.exe'
 python bench/smoke.py $exe --renderer auto,gdi,d2d
 python bench/controls.py $exe
 python bench/reading.py $exe
+python bench/preferences.py $exe
 python bench/stress.py $exe
 ~~~
 
 - smoke 生成编号图片，核对连翻后窗口标题、颜色、损坏文件、胶片条、旋转、渐进解码、读取细节、加载时退出与原图散列。硬件不可用会回落到 GDI，实际路径以输出的 gpu 值为准。
 - controls 覆盖中文和深层路径、透明背景、双击、旋转、窗口尺寸、多选、F5 和修复后的坏图。reading 检查八种方向、拖动导览、底部最后一行以及工具栏隐现，需要宽度足够显示导览的窗口。
+- preferences 在独立临时目录中验证设置的保存、取消、损坏恢复、写入失败、最小窗口和滚轮操作。
 - stress 用临时目录和少量不同内容的 PNG 创建 10,000 个文件名，其中大部分为硬链接。逐张确认 500 次切图，再交替发送 10 轮快速前进和后退，比较窗口资源数量，检查缓存和空闲回收。它测量目录与调度压力，不能代表一万张互不相同的大图。
 
 ## 新进程与窗口内交互

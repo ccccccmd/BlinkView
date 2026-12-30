@@ -56,6 +56,7 @@ impl App {
         self.turns = 0;
         self.wanted_turns = 0;
         self.help = false;
+        self.wheel_remainder = 0;
         self.queued = 0;
         self.toast = None;
         self.drag = None;
@@ -226,7 +227,12 @@ impl App {
                     self.current = start;
                     self.target = start;
                     self.layout();
-                    if self.film || self.info || self.help || self.toast.is_some() {
+                    if self.film
+                        || self.info
+                        || self.help
+                        || self.settings.is_some()
+                        || self.toast.is_some()
+                    {
                         self.redraw()
                     } else {
                         self.redraw_controls()

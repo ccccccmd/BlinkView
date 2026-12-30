@@ -141,6 +141,7 @@ pub fn reveal(path: &std::path::Path) {
     }
 }
 pub enum Selection {
+    Settings,
     ToggleLanguage,
     Button(Act),
     Zoom(f64),
@@ -274,6 +275,7 @@ pub fn popup(hwnd: HWND, point: POINT, scales: bool, state: MenuState) -> Option
                 refresh,
             );
             add("", Button(Open), false, false);
+            add(tr("设置…\tS", "Settings…\tS"), Settings, false, true);
             add(
                 tr("键盘与鼠标\tF1", "Keyboard and mouse\tF1"),
                 Button(Keys),

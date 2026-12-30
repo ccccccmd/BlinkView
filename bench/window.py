@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import queue
 import subprocess
+import tempfile
 import threading
 import time
 from typing import NamedTuple
@@ -60,7 +61,8 @@ class Window:
     def __init__(self, exe, *paths, renderer='auto'):
         self.args = [str(Path(p).resolve()) for p in (exe, *paths)]
         self.env = dict(os.environ, BLINKVIEW_OFFSCREEN='1', BLINKVIEW_TRACE='1',
-                        BLINKVIEW_RENDERER=renderer)
+                        BLINKVIEW_RENDERER=renderer,
+                        LOCALAPPDATA=str(Path(tempfile.gettempdir()) / f'BlinkView-bench-{os.getpid()}'))
         self.events = []
         self.stream = queue.Queue()
         self.hwnd = None

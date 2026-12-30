@@ -62,6 +62,7 @@ impl App {
                 && !self.load_hint
                 && self.fault.is_none()
                 && !self.help
+                && self.settings.is_none()
                 && !self.film
                 && !self.info
                 && self.toast.is_none()

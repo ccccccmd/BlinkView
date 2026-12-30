@@ -1,6 +1,7 @@
 //! Stateless drawing over the active photograph and the last committed UI state.
 use crate::language::tr;
 mod controls;
+mod panel;
 use super::*;
 use crate::{
     geometry::Area,
@@ -59,6 +60,15 @@ impl App {
         }
     }
     pub(super) fn draw(&self, c: &mut Canvas) {
+        if let Some(panel) = &self.settings {
+            let inner = self.panel_interior();
+            let dirty = c.dirty;
+            if inner.has(dirty.x, dirty.y) && inner.has(dirty.r() - 1, dirty.b() - 1) {
+                // Pointer and keyboard feedback need no resampling of the photo underneath.
+                self.settings_card(c, panel);
+                return;
+            }
+        }
         let l = &self.layout;
         if l.port.overlaps(c.dirty) {
             self.image_scene(c)
@@ -85,6 +95,9 @@ impl App {
         self.feedback(c);
         if self.help {
             self.help_card(c)
+        }
+        if let Some(panel) = &self.settings {
+            self.settings_card(c, panel);
         }
     }
     fn image_scene(&self, c: &mut Canvas) {

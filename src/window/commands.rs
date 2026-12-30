@@ -3,17 +3,30 @@ use super::*;
 pub(super) fn keyboard(key: usize, repeat: bool) {
     use Act::*;
     let code = key as u16;
-    if ctrl() {
+    let control = ctrl();
+    if repeat && code == VK_ESCAPE {
+        return;
+    }
+    if control && code == 0x57 {
+        if !repeat {
+            app(|s| s.act(Close));
+        }
+        return;
+    }
+    if app(|s| s.settings_key(code, repeat)) == Some(true) {
+        return;
+    }
+    if control {
         if !repeat {
             match code {
+                VK_OEM_COMMA => {
+                    app(App::show_settings);
+                }
                 0x4f => {
                     app(|s| s.act(Open));
                 }
                 0x43 => {
                     app(|s| s.act(Copy));
-                }
-                0x57 => {
-                    app(|s| s.act(Close));
                 }
                 0x4c => {
                     app(|s| s.hint(crate::language::toggle()));
@@ -61,6 +74,12 @@ pub(super) fn keyboard(key: usize, repeat: bool) {
         0x47 => Film,
         0x49 => Info,
         0x50 => Sharp,
+        0x53 => {
+            if !repeat {
+                app(App::show_settings);
+            }
+            return;
+        }
         VK_F11 | VK_RETURN | 0x46 => Full,
         VK_F5 => Refresh,
         VK_F1 | VK_OEM_2 => Keys,
@@ -208,6 +227,7 @@ pub(super) fn external(hwnd: HWND, cmd: usize) {
             }
             if let Some(a) = shell::popup(hwnd, pt, scale, state) {
                 app(|s| match a {
+                    shell::Selection::Settings => s.show_settings(),
                     shell::Selection::Zoom(k) => s.set_zoom(k),
                     shell::Selection::Button(act) => s.act(act),
                     shell::Selection::ToggleLanguage => s.hint(crate::language::toggle()),

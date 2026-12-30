@@ -89,7 +89,7 @@ fn hit_test(hwnd: HWND, lp: LPARAM) -> isize {
                 return hit as isize;
             }
         }
-        if s.layout.head.has(x, y) && s.layout.hit(x, y).is_none() {
+        if s.settings.is_none() && s.layout.head.has(x, y) && s.layout.hit(x, y).is_none() {
             HTCAPTION as isize
         } else {
             HTCLIENT as isize
@@ -195,7 +195,10 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 app(|s| s.leave());
                 return 0;
             } // WM_MOUSELEAVE
-            WM_LBUTTONDBLCLK if app(|s| s.layout.hit(x(lp), y(lp)).is_none()).unwrap_or(true) => {
+            WM_LBUTTONDBLCLK
+                if app(|s| s.settings.is_none() && s.layout.hit(x(lp), y(lp)).is_none())
+                    .unwrap_or(true) =>
+            {
                 app(|s| s.double_click(x(lp), y(lp)));
                 return 0;
             }
@@ -213,6 +216,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             }
             WM_CAPTURECHANGED => {
                 app(|s| {
+                    s.release_settings_press();
                     s.pressed = None;
                     s.drag = None;
                 });
@@ -225,12 +229,17 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 return 0;
             }
             WM_CONTEXTMENU => {
-                PostMessageW(hwnd, app::SHELL, app::CONTEXT, 0);
+                if app(|s| s.settings.is_none()) == Some(true) {
+                    PostMessageW(hwnd, app::SHELL, app::CONTEXT, 0);
+                }
                 return 0;
             }
             WM_DROPFILES => {
                 let files = shell::dropped(wp as _);
                 app(|s| {
+                    if s.settings.is_some() {
+                        return;
+                    }
                     if files.is_empty() {
                         s.hint(tr("请拖入支持的图片文件", "Drop a supported image file"))
                     } else {
@@ -260,7 +269,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
         DefWindowProcW(hwnd, msg, wp, lp)
     }
 }
-pub fn run(files: Vec<PathBuf>, start: i64) -> i32 {
+pub fn run(files: Vec<PathBuf>, start: i64, language: Option<crate::preferences::Language>) -> i32 {
     unsafe {
         let mut work = RECT::default();
         SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut work as *mut RECT).cast(), 0);
@@ -276,6 +285,9 @@ pub fn run(files: Vec<PathBuf>, start: i64) -> i32 {
             let port = Size::new(width as u32, (height - Layout::header(dpi)).max(1) as u32);
             workers.focus(Job::new(path, 0, Kind::Open, Goal::Fit(port)));
         }
+        // Let the first decoder run while we read the small preferences file.
+        let prefs = crate::preferences::Preferences::load();
+        crate::language::apply(language.unwrap_or(prefs.language));
         let instance = GetModuleHandleW(null());
         let icon = |size| LoadImageW(instance, 101usize as _, IMAGE_ICON, size, size, LR_SHARED);
         let class = w!("BlinkView.Native");
@@ -342,6 +354,7 @@ pub fn run(files: Vec<PathBuf>, start: i64) -> i32 {
             GetDpiForWindow(hwnd).max(96),
             start,
             workers,
+            prefs,
         );
         state.initial(files);
         APP.with(|slot| *slot.borrow_mut() = Some(state));

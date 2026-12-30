@@ -20,6 +20,12 @@ BlinkView 用一个 Windows 原生窗口打开本地图片。首图不等目录�
 
 相邻帧和上一次阅读区域共用 16 MiB，缩略图另有 4 MiB。这个预算只覆盖可淘汰的像素缓存。当前帧、正在显示的局部区域、解码缓冲和图形资源另算。渐进式 JPEG 的系数缓冲会抬高峰值。
 
+## Local preferences · 本地设置
+
+The first image request starts before [preferences](../src/preferences.rs) load. A missing, malformed or oversized file falls back to built-in defaults. The [settings panel](../src/app/settings.rs) uses the viewer's existing drawing code and keeps edits in memory until Save replaces the settings file. Only the four options are persisted. A command-line language switch takes precedence at startup.
+
+首图解码先启动，窗口线程随后读取设置。文件缺失、损坏或超过 256 字节时使用默认值。设置面板复用现有绘制逻辑，编辑时只修改内存里的草稿，保存时用临时文件替换原配置。命令行指定的语言优先于已保存的语言。
+
 ## Interaction contract · 交互验收
 
 | Scenario · 场景 | Expected behavior · 验收结果 |
@@ -28,6 +34,7 @@ BlinkView 用一个 Windows 原生窗口打开本地图片。首图不等目录�
 | Navigation · 翻图 | From item 1, go forward 50 and back 3. Finish on item 48, with matching pixels, title and copy target. 第 48 张的画面、标题、复制对象一致。 |
 | Filmstrip · 胶片条 | G toggles the filmstrip. Only request visible thumbnails. Share the main selection. 按需显示缩略图，主图和选中框同步。 |
 | Reading · 阅读 | W fits the width. Home and End reach the first and last line. The wheel stops at the edge. Keep text visible when toggling the map. 适宽从顶部开始，底部不跳图，收起导览后仍能看到末行。 |
+| Settings · 设置 | S opens settings. Esc cancels the draft. Save persists four options. 保存后立即生效，重启仍保留，按 Esc 放弃未保存的改动。 |
 | Exit · 退出 | Close while a large image loads. A failed decode must allow navigation and closing. 加载中可以关闭，坏图出现后仍能翻图。 |
 | Files · 文件 | Do not edit, index or upload originals. Only Windows Settings may change defaults. 只读原图，不建图库，不上传图片。默认应用由用户在 Windows 里选择。 |
 

@@ -8,20 +8,31 @@ use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 
 static CHINESE: AtomicBool = AtomicBool::new(false);
 
-fn select(args: &mut Peekable<impl Iterator<Item = OsString>>, system: u16) -> bool {
-    // LANG_CHINESE covers both simplified and traditional Windows installations.
+use crate::preferences::Language;
+
+pub fn command_line(args: &mut Peekable<impl Iterator<Item = OsString>>) -> Option<Language> {
     let choice = match args.peek().and_then(|v| v.to_str()) {
-        Some("--lang=zh-CN" | "--lang=zh") => true,
-        Some("--lang=en") => false,
-        _ => return system & 0x03ff == 4,
+        Some("--lang=zh-CN" | "--lang=zh") => Language::Chinese,
+        Some("--lang=en") => Language::English,
+        _ => return None,
     };
     args.next();
-    choice
+    Some(choice)
 }
 
-pub fn init(args: &mut Peekable<impl Iterator<Item = OsString>>) {
-    let system = unsafe { GetUserDefaultUILanguage() };
-    CHINESE.store(select(args, system), Ordering::Relaxed);
+fn chinese(language: Language, system: u16) -> bool {
+    match language {
+        Language::System => system & 0x03ff == 4,
+        Language::Chinese => true,
+        Language::English => false,
+    }
+}
+
+pub fn apply(language: Language) {
+    CHINESE.store(
+        chinese(language, unsafe { GetUserDefaultUILanguage() }),
+        Ordering::Relaxed,
+    );
 }
 
 pub fn tr(zh: &'static str, en: &'static str) -> &'static str {
@@ -50,7 +61,8 @@ mod tests {
             (0x0411, false),
         ] {
             let mut files = [OsString::from("雪山 2.jpg")].into_iter().peekable();
-            assert_eq!(select(&mut files, system), chinese);
+            assert_eq!(command_line(&mut files), None);
+            assert_eq!(super::chinese(Language::System, system), chinese);
             assert_eq!(files.next().unwrap(), "雪山 2.jpg");
         }
     }
@@ -70,7 +82,10 @@ mod tests {
             .into_iter()
             .peekable();
             assert_eq!(
-                select(&mut files, if chinese { 0x0409 } else { 0x0804 }),
+                super::chinese(
+                    command_line(&mut files).unwrap(),
+                    if chinese { 0x0409 } else { 0x0804 }
+                ),
                 chinese
             );
             assert_eq!(files.count(), 2);

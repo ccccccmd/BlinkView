@@ -13,6 +13,7 @@ mod metrics;
 mod on_demand;
 mod paint;
 mod pixels;
+mod preferences;
 mod raster;
 mod shell;
 #[cfg(test)]
@@ -23,12 +24,12 @@ mod window;
 fn main() {
     let start = metrics::tick();
     let mut args = std::env::args_os().skip(1).peekable();
-    language::init(&mut args);
+    let language = language::command_line(&mut args);
     let files = args
         .filter(|s| !s.is_empty())
         .map(std::path::PathBuf::from)
         .map(|p| std::path::absolute(&p).unwrap_or(p))
         .collect();
-    let exit = window::run(files, start);
+    let exit = window::run(files, start, language);
     std::process::exit(exit)
 }

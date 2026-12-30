@@ -46,10 +46,13 @@ Drop a photo into the window or onto `BlinkView.exe`. Open a single file to brow
 | Rotate clockwise, toggle sharp pixels | R, P |
 | Copy the full image at its current rotation | Ctrl + C |
 | Switch English and Simplified Chinese | Ctrl + L, for the current session |
+| Settings | S or Ctrl + comma |
 | Toggle full screen | F or F11 |
 | Leave help, leave full screen, close | Esc. Ctrl + W closes directly |
 
-Move the pointer to bring the toolbar back. Right-click to switch between GDI and hardware acceleration. BlinkView uses GDI by default.
+Right-click and choose Settings to change the language, keep the toolbar visible or show sharp pixels when zooming in. The wheel zooms by default. If you set it to change images, Ctrl + wheel still zooms and W still lets you scroll through a tall image. The right-click menu also switches between GDI (default) and hardware acceleration.
+
+Use Tab and the arrow keys to change options. Save applies the changes. Esc cancels them. Both editions share `%LOCALAPPDATA%\BlinkView\settings-v1.ini`. BlinkView writes this file only when you save. It holds four options and no image paths.
 
 ## Formats and limits
 

@@ -254,7 +254,11 @@ impl App {
             (tr("上一张 / 下一张", "Previous / Next"), "←  /  →"),
             (
                 tr("放大或缩小", "Zoom in / out"),
-                tr("滚轮  /  +  −", "Wheel  /  +  −"),
+                if self.prefs.wheel_flips {
+                    tr("Ctrl + 滚轮", "Ctrl + Wheel")
+                } else {
+                    tr("滚轮  /  +  −", "Wheel  /  +  −")
+                },
             ),
             (
                 tr("原始尺寸 / 适窗", "Actual size / Fit"),
@@ -265,7 +269,7 @@ impl App {
             (tr("按屏阅读", "Page up / down"), "PgUp  /  PgDn"),
             (tr("旋转 / 锐利像素", "Rotate / Sharp pixels"), "R  /  P"),
             (tr("复制图片", "Copy image"), "Ctrl + C"),
-            (tr("切换语言", "Switch language"), "Ctrl + L"),
+            (tr("语言 / 设置", "Language / Settings"), "Ctrl + L  /  S"),
             (tr("全屏 / 返回", "Full screen / Back"), "F  /  Esc"),
         ];
         let step = ((h - dp(96)) / rows.len() as i32).max(dp(13));

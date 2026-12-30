@@ -10,6 +10,8 @@ impl App {
                 if self.pressed.is_none()
                     && self.hovered.is_none()
                     && self.drag.is_none()
+                    && !self.prefs.pinned
+                    && self.settings.is_none()
                     && !self.help
                 {
                     self.tools = false;
@@ -45,19 +47,22 @@ impl App {
             self.layout();
             self.redraw()
         }
-        self.timer(HIDE, 2300)
+        if !self.prefs.pinned {
+            self.timer(HIDE, 2300)
+        }
     }
     pub fn animate_view(&mut self) {
         // Small wheel deltas often stay inside the requested overscan.
         // Let the current decode finish instead of restarting on every event.
-        if self.pending == Some(Kind::Tile) && !self.detail_in_flight() {
+        let in_flight = self.detail_in_flight();
+        if self.pending == Some(Kind::Tile) && !in_flight {
             self.workers.invalidate();
             self.pending = None;
             self.stop(LOAD_HINT);
             self.load_hint = false;
             self.last_tile = None;
         }
-        if !self.detail_in_flight() && !self.reuse_detail() {
+        if !in_flight && !self.reuse_detail() {
             self.timer(REFINE, if self.reading { 48 } else { 90 });
         }
         self.timer(TRIM, CACHE_IDLE_MS);
@@ -79,6 +84,7 @@ impl App {
         if self.view.is_none() {
             return;
         }
+        self.wheel_remainder = 0;
         self.reading = mode == Mode::Width;
         self.navigation = true;
         if !self.reading {
@@ -100,11 +106,15 @@ impl App {
         }
     }
     pub fn wheel(&mut self, x: i32, y: i32, delta: i32, ctrl: bool) {
-        if delta == 0 {
+        if self.settings.is_some() || self.help || delta == 0 {
             return;
         }
         self.wake();
-        if self.layout.film.has(x, y) {
+        let strip = self.layout.film.has(x, y);
+        if ctrl || self.reading || strip {
+            self.wheel_remainder = 0;
+        }
+        if strip {
             self.slide(if delta > 0 { -1 } else { 1 });
             return;
         }
@@ -113,6 +123,13 @@ impl App {
         }
         if self.reading && !ctrl {
             self.scroll_by(delta as f64 / 120. * self.dp(112) as f64)
+        } else if !ctrl && self.prefs.wheel_flips {
+            self.wheel_remainder += delta;
+            let steps = self.wheel_remainder / 120;
+            self.wheel_remainder %= 120;
+            if steps != 0 {
+                self.navigate(-steps);
+            }
         } else if let Some(v) = self.view {
             let factor = 1.2f64.powf((delta as f64 / 120.).clamp(-8., 8.));
             let anchor = if self.layout.port.has(x, y) {
@@ -319,6 +336,10 @@ impl App {
         }
     }
     pub fn mouse_down(&mut self, x: i32, y: i32) {
+        if self.settings.is_some() {
+            self.settings_click(x, y, true);
+            return;
+        }
         self.wake();
         self.tooltip = false;
         self.stop(HOVER);
@@ -343,6 +364,10 @@ impl App {
         }
     }
     pub fn mouse_up(&mut self, x: i32, y: i32) {
+        if self.settings.is_some() {
+            self.settings_click(x, y, false);
+            return;
+        }
         let pressed = self.pressed.take();
         if self.drag.take().is_some() {
             self.timer(REFINE, 10)
@@ -355,6 +380,10 @@ impl App {
         }
     }
     pub fn moved(&mut self, x: i32, y: i32) {
+        if self.settings.is_some() {
+            self.settings_move(Some((x, y)));
+            return;
+        }
         self.wake();
         if let Some(drag) = self.drag {
             match drag {
@@ -389,6 +418,10 @@ impl App {
         }
     }
     pub fn leave(&mut self) {
+        if self.settings.is_some() {
+            self.settings_move(None);
+            return;
+        }
         self.tooltip = false;
         self.stop(HOVER);
         if self.hovered.take().is_some() {
@@ -397,6 +430,13 @@ impl App {
         self.timer(HIDE, 1200)
     }
     pub fn cursor(&self, x: i32, y: i32) -> windows_sys::core::PCWSTR {
+        if self.settings.is_some() {
+            return if self.card().hit(x, y).is_some() {
+                IDC_HAND
+            } else {
+                IDC_ARROW
+            };
+        }
         if self
             .layout
             .hit(x, y)

@@ -4,6 +4,7 @@ mod detail;
 mod input;
 mod render;
 mod scene;
+mod settings;
 use crate::{
     cache::Cache,
     geometry::{Mode, Rect, Size, View},
@@ -66,6 +67,9 @@ pub struct App {
     pub reading: bool,
     navigation: bool,
     pub sharp: bool,
+    prefs: crate::preferences::Preferences,
+    pub(crate) settings: Option<settings::Panel>,
+    wheel_remainder: i32,
     pub help: bool,
     pub tools: bool,
     pub hovered: Option<Button>,
@@ -98,7 +102,14 @@ pub struct App {
     opening: bool,
 }
 impl App {
-    pub fn new(hwnd: HWND, size: Size, dpi: u32, start: i64, workers: Workers) -> Self {
+    pub fn new(
+        hwnd: HWND,
+        size: Size,
+        dpi: u32,
+        start: i64,
+        workers: Workers,
+        prefs: crate::preferences::Preferences,
+    ) -> Self {
         workers.attach(hwnd);
         let acceleration = std::env::var("BLINKVIEW_RENDERER").as_deref() == Ok("d2d");
         let mut state = Self {
@@ -122,7 +133,10 @@ impl App {
             info: false,
             reading: false,
             navigation: true,
-            sharp: false,
+            sharp: prefs.sharp,
+            prefs,
+            settings: None,
+            wheel_remainder: 0,
             help: false,
             tools: true,
             hovered: None,
