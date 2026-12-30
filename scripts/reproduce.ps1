@@ -26,7 +26,11 @@ try {
     $cargoHome=if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
     $cargoHome=[IO.Path]::GetFullPath($cargoHome).TrimEnd('\')
     $project=(Get-Location).Path
+    # A system MinGW on PATH can disable rustc's automatic use of its bundled
+    # CRT and import libraries. Keep the helper and Cargo on the same runtime.
+    $runtimeFlag='-Clink-self-contained=yes'
     $env:CARGO_ENCODED_RUSTFLAGS=@(
+        $runtimeFlag,
         "--remap-path-prefix=$project=/blinkview",
         "--remap-path-prefix=$sysroot=/rust",
         "--remap-path-prefix=$cargoHome=/cargo"
@@ -36,7 +40,7 @@ try {
     $env:PATH="$adapters;$binutils;$env:PATH"
     $env:CC_x86_64_pc_windows_gnu=Join-Path $adapters 'zig-cc.exe'
     $env:AR_x86_64_pc_windows_gnu=Join-Path $adapters 'zig-ar.exe'
-    & rustc --edition=2024 scripts/zig_driver.rs -o $env:CC_x86_64_pc_windows_gnu
+    & rustc --edition=2024 $runtimeFlag scripts/zig_driver.rs -o $env:CC_x86_64_pc_windows_gnu
     if ($LASTEXITCODE) { throw 'Zig driver build failed' }
     foreach ($name in 'zig-ar.exe','as.exe') {
         Copy-Item -LiteralPath $env:CC_x86_64_pc_windows_gnu -Destination (Join-Path $adapters $name)
