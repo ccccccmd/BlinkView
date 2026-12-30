@@ -89,6 +89,10 @@ pub fn dropped(h: HDROP) -> Vec<PathBuf> {
     }
 }
 fn clipboard_dib(image: &Bitmap) -> Option<HGLOBAL> {
+    // The clipboard uses the original BGRA decode, never a fitted BGR frame.
+    if image.packed() {
+        return None;
+    }
     unsafe {
         let bytes = image.pixels.len();
         let header = BITMAPV5HEADER {

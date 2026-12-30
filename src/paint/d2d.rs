@@ -123,12 +123,42 @@ impl Gpu {
                         dpiY: 96.,
                         pixelFormat: pixel_format(),
                     };
-                    let texture = self.target.CreateBitmap(
-                        dims(b.size),
-                        Some(b.pixels.as_ptr().cast()),
-                        b.size.w * 4,
-                        &props,
-                    )?;
+                    let texture = if b.packed() {
+                        // D2D requires 32-bit pixels. Upload in strips instead of
+                        // creating a second, full-size CPU surface.
+                        let texture = self.target.CreateBitmap(dims(b.size), None, 0, &props)?;
+                        let rows = 32u32.min(b.size.h);
+                        let mut band = vec![[0u8; 4]; (b.size.w * rows) as usize];
+                        for y in (0..b.size.h).step_by(rows as usize) {
+                            let count = rows.min(b.size.h - y);
+                            for (line, dst) in band
+                                .chunks_exact_mut(b.size.w as usize)
+                                .take(count as usize)
+                                .enumerate()
+                            {
+                                b.expand_row(y as usize + line, dst);
+                            }
+                            let region = D2D_RECT_U {
+                                left: 0,
+                                top: y,
+                                right: b.size.w,
+                                bottom: y + count,
+                            };
+                            texture.CopyFromMemory(
+                                Some(&region),
+                                band.as_ptr().cast(),
+                                b.size.w * 4,
+                            )?;
+                        }
+                        texture
+                    } else {
+                        self.target.CreateBitmap(
+                            dims(b.size),
+                            Some(b.pixels.as_ptr().cast()),
+                            b.size.w * 4,
+                            &props,
+                        )?
+                    };
                     e.insert((texture, self.epoch))
                 }
             };

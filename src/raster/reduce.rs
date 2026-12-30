@@ -10,6 +10,7 @@ pub(crate) struct Reducer {
     input: Size,
     taps: Vec<Tap>,
     rows: [Vec<Pixel>; 2],
+    line: Vec<Pixel>,
     output: Bitmap,
     next: u32,
     received: u32,
@@ -27,7 +28,8 @@ impl Reducer {
                 .map(|x| Tap::new(x, input.w, dst.w as i32))
                 .collect(),
             rows: [vec![[0; 4]; width], vec![[0; 4]; width]],
-            output: Bitmap::blank(dst)?,
+            line: vec![[0; 4]; width],
+            output: Bitmap::bgr(dst)?,
             next: 0,
             received: 0,
         })
@@ -55,14 +57,20 @@ impl Reducer {
                 if y.right >= self.received {
                     break;
                 }
-                let offset = (self.next * dst.w * 4) as usize;
-                let output = &mut self.output.pixels[offset..offset + dst.w as usize * 4];
                 blend_rows(
-                    output.as_chunks_mut::<4>().0,
+                    &mut self.line,
                     &self.rows[y.left as usize & 1],
                     &self.rows[y.right as usize & 1],
                     y.t as u16,
                 );
+                for (dst, src) in self
+                    .output
+                    .bgr_row_mut(self.next as usize)
+                    .iter_mut()
+                    .zip(&self.line)
+                {
+                    dst.copy_from_slice(&src[..3]);
+                }
                 self.next += 1;
             }
         }
@@ -106,7 +114,7 @@ mod tests {
                 for (n, data) in bmp.pixels.chunks((lines * w * 4) as usize).enumerate() {
                     assert!(reduce.push(n as u32 * lines, data));
                 }
-                assert!(reduce.finish().unwrap().pixels == expected);
+                assert!(reduce.finish().unwrap().bgra() == expected);
             }
         }
     }

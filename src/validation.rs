@@ -154,7 +154,8 @@ fn compact_fit_matches_full_dct_render_and_saves_space() {
         let photo = open(name, goal, 0);
         assert_eq!(photo.bitmap.size, Size::new(1350, 900));
         assert!(photo.cost() < raw.cost());
-        assert!(photo.bitmap.pixels == rendered);
+        assert!(photo.bitmap.bgra() == rendered);
+        assert_eq!(photo.cost(), (1350usize * 3).next_multiple_of(4) * 900);
     }
 }
 

@@ -170,6 +170,11 @@ impl Decoder {
                 || input_format == GUID_WICPixelFormat24bppRGB
                 || input_format == GUID_WICPixelFormat32bppBGR
                 || input_format == GUID_WICPixelFormat8bppGray;
+            let packed = scale
+                && matches!(goal, Goal::Fit(_) | Goal::Warm(_))
+                && input_format == GUID_WICPixelFormat24bppBGR
+                && dst.w >= 256;
+            let format = if packed { input_format } else { format };
             if input_format != format {
                 let converter = factory.CreateFormatConverter()?;
                 converter.Initialize(
@@ -210,8 +215,12 @@ impl Decoder {
             } else {
                 std::ptr::null()
             };
-            let mut bmp = Bitmap::blank(output)?;
-            source.CopyPixels(rect, output.w * 4, &mut bmp.pixels)?;
+            let mut bmp = if packed {
+                Bitmap::bgr(output)?
+            } else {
+                Bitmap::blank(output)?
+            };
+            source.CopyPixels(rect, bmp.stride() as u32, &mut bmp.pixels)?;
             if cancelled() {
                 return Err(Failure::Cancelled);
             }

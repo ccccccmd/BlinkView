@@ -7,7 +7,7 @@ use crate::{
 use libwebp_sys::{
     self as webp,
     VP8StatusCode::VP8_STATUS_OK,
-    WEBP_CSP_MODE::{MODE_BGRA, MODE_bgrA},
+    WEBP_CSP_MODE::{MODE_BGR, MODE_BGRA, MODE_bgrA},
 };
 use std::{fs::File, io::Read, ptr::null_mut};
 
@@ -68,7 +68,14 @@ fn decode_bytes(
     } else {
         let raw = orient.inverse().area(requested, src);
         let (crop, dst) = aligned(raw, orient.size(desired), goal);
-        let mut out = Bitmap::blank(dst)?;
+        let packed = config.input.has_alpha == 0
+            && matches!(goal, Goal::Fit(_) | Goal::Warm(_))
+            && dst != crop.size();
+        let mut out = if packed {
+            Bitmap::bgr(dst)?
+        } else {
+            Bitmap::blank(dst)?
+        };
         let options = &mut config.options;
         if crop != size.bounds() {
             options.use_cropping = 1;
@@ -82,11 +89,11 @@ fn decode_bytes(
             options.scaled_width = dst.w as i32;
             options.scaled_height = dst.h as i32;
         }
-        config.output.colorspace = mode;
+        config.output.colorspace = if packed { MODE_BGR } else { mode };
         config.output.is_external_memory = 1;
         config.output.u.RGBA = webp::WebPRGBABuffer {
             rgba: out.pixels.as_mut_ptr(),
-            stride: (dst.w * 4) as i32,
+            stride: out.stride() as i32,
             size: out.pixels.len(),
         };
         // SAFETY: the destination is exactly stride * height bytes and remains

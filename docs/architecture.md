@@ -46,6 +46,10 @@ A folder scan stores one parent path and sorted names. For 256 or more names, th
 
 未命中缓存时，先为即将移入缓存的未旋转图片腾出空间，再解码目标图。中途取消时，较远的旧图可能需要重新解码。最多 16 张相邻图片和上一次阅读区域共用 16 MiB，缩略图另有 4 MiB，其中为 GDI 胶片格预留 256 KiB，最多 24 格。位图编号和目标尺寸同时匹配才复用。关闭胶片条、切换相册、改变 DPI 或空闲回收都会清空胶片格。这个预算只覆盖可淘汰的像素缓存。当前帧、正在显示的局部区域、解码缓冲和图形资源另算。渐进式 JPEG 的系数缓冲会抬高峰值。
 
+[Fitted frames](../src/pixels.rs) can store three bytes per pixel with each row aligned to four bytes. The JPEG strip reducer writes BGR after interpolation. Opaque scaled WebP and scaled WIC sources that already return 24-bit BGR can use the same storage. GDI draws it directly at native size. Zooming expands at most one extra source row at a time. Direct2D uploads up to 32 converted rows at a time. Transparent images, detail tiles and clipboard decodes keep their BGRA representation.
+
+部分适窗画面每个像素只存三个颜色字节，每行补齐到四字节的倍数。分段缩放的 JPEG 在插值后保存 BGR，不透明的缩小版 WebP 和已经输出 24 位 BGR 的部分系统解码结果也可复用这种布局。等尺寸时 GDI 直接绘制，局部放大最多额外展开一行，Direct2D 每次最多转换并上传 32 行。透明图、局部细节和复制原图仍用 BGRA。
+
 ## Local preferences · 本地设置
 
 The first image request starts before [preferences](../src/preferences.rs) load. A missing, malformed or oversized file falls back to built-in defaults. The [settings panel](../src/app/settings.rs) uses the viewer's existing drawing code and keeps edits in memory until Save replaces the settings file. Only the four options are persisted. A command-line language switch takes precedence at startup.

@@ -55,6 +55,11 @@ pub fn bands(bmp: &Bitmap, dest: Rect, clip: Rect, mut emit: impl FnMut(Rect, &[
         .map(|x| Tap::new(x, bmp.size.w, dest.w))
         .collect();
     let (pixels, _) = bmp.pixels.as_chunks::<4>();
+    let mut scratch = if bmp.packed() {
+        vec![[0; 4]; bmp.size.w as usize]
+    } else {
+        Vec::new()
+    };
     let mut rows = [vec![[0; 4]; width], vec![[0; 4]; width]];
     let mut cached = [usize::MAX; 2];
     let mut band = vec![[0; 4]; width * height];
@@ -68,7 +73,12 @@ pub fn bands(bmp: &Bitmap, dest: Rect, clip: Rect, mut emit: impl FnMut(Rect, &[
                     continue;
                 }
                 let pos = sy * bmp.size.w as usize;
-                let row = &pixels[pos..pos + bmp.size.w as usize];
+                let row = if bmp.packed() {
+                    bmp.expand_row(sy, &mut scratch);
+                    &scratch[..]
+                } else {
+                    &pixels[pos..pos + bmp.size.w as usize]
+                };
                 horizontal(&mut rows[slot], row, &taps);
                 cached[slot] = sy;
             }
@@ -125,6 +135,28 @@ mod tests {
         }
     }
 
+    #[test]
+    fn zooming_a_padded_photo_keeps_the_same_active_pixels() {
+        let size = Size::new(131, 89);
+        let mut packed = Bitmap::bgr(size).unwrap();
+        for y in 0..size.h as usize {
+            for (x, p) in packed.bgr_row_mut(y).iter_mut().enumerate() {
+                *p = [(x * 2) as u8, y as u8, (x + y) as u8];
+            }
+        }
+        let plain = Bitmap::from_raw(size, packed.bgra());
+        let output = |src: &Bitmap| {
+            let mut v = Vec::new();
+            bands(
+                src,
+                Rect::new(-32, -10, 391, 266),
+                Rect::new(0, 0, 210, 165),
+                |_, p| v.extend_from_slice(p),
+            );
+            v
+        };
+        assert_eq!(output(&packed), output(&plain));
+    }
     #[test]
     fn clipped_bands_equal_a_crop_of_the_full_render() {
         let size = Size::new(19, 43);

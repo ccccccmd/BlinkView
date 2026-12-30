@@ -25,14 +25,14 @@ fn raw(r: Rect) -> RECT {
         bottom: r.b(),
     }
 }
-fn bitmap_info(w: i32, h: i32) -> BITMAPINFO {
+fn bitmap_info(w: i32, h: i32, packed: bool) -> BITMAPINFO {
     BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
             biWidth: w,
             biHeight: -h,
             biPlanes: 1,
-            biBitCount: 32,
+            biBitCount: if packed { 24 } else { 32 },
             biCompression: BI_RGB,
             ..Default::default()
         },
@@ -127,7 +127,7 @@ impl Canvas<'_> {
         }
         let w = b.size.w as i32;
         let h = b.size.h as i32;
-        let info = bitmap_info(w, h);
+        let info = bitmap_info(w, h, b.packed());
         unsafe {
             if r.w == w && r.h == h {
                 // A native-size tile can extend well past the visible page.
@@ -145,7 +145,7 @@ impl Canvas<'_> {
                 }
                 let height = bottom - y;
                 header.bmiHeader.biHeight = -height;
-                let offset = (y - r.y) as usize * w as usize * 4;
+                let offset = (y - r.y) as usize * b.stride();
                 SetDIBitsToDevice(
                     dc,
                     r.x,
@@ -172,6 +172,7 @@ impl Canvas<'_> {
                     // Non-contiguous invalidation (title + dock) need not
                     // resample the entire photo between them.
                     let draw = |part: Rect, pixels: &[[u8; 4]]| {
+                        header.bmiHeader.biBitCount = 32;
                         header.bmiHeader.biWidth = part.w;
                         header.bmiHeader.biHeight = -part.h;
                         SetDIBitsToDevice(

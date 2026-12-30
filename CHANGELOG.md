@@ -5,9 +5,10 @@
 - BlinkView recognizes PNG files by their signature and opens them with the Windows PNG decoder. If that fails, Windows can still select another decoder.
 - When you press W on a tall PNG, the viewer draws the navigation map while decoding the first page. It keeps fewer extra rows below that page.
 - Sequential JPEG resizing uses four rows of temporary storage per strip. The progressive decoder can release subsampled color data sooner.
+- Some scaled JPEG, WebP and Windows-decoded photos now keep only the three color bytes per pixel. Row padding is included in the cache budget. Transparent images and original-size copies keep their alpha channel.
 - The filmstrip reuses scaled thumbnails within the existing 4 MiB budget. Large folders store file names together. After browsing stops, BlinkView releases the scaled cells and can retire its spare worker.
 
-打开 PNG 时，程序根据文件头直接调用 Windows 的 PNG 解码器。如果初始化失败，仍由系统选择解码器。按 W 阅读长图时，导航栏和首屏解码可以同时进行，长 PNG 首屏下方也少存一部分像素。顺序 JPEG 分段缩放时一次只暂存四行，渐进 JPEG 能更早释放已读的部分色度数据。胶片条复用已缩放的缩略图，仍计入原有的 4 MiB 上限。大目录集中存放文件名，空闲后释放胶片格缓存，备用线程没有任务时也会退出。
+打开 PNG 时，程序根据文件头直接调用 Windows 的 PNG 解码器。如果初始化失败，仍由系统选择解码器。按 W 阅读长图时，导航栏和首屏解码可以同时进行，长 PNG 首屏下方也少存一部分像素。顺序 JPEG 分段缩放时一次只暂存四行，渐进 JPEG 能更早释放已读的部分色度数据。部分缩小后的不透明图片每像素只保存三个颜色字节，行尾补齐的字节也计入缓存。透明图和原图复制保留透明通道。胶片条复用已缩放的缩略图，仍计入原有的 4 MiB 上限。大目录集中存放文件名，空闲后释放胶片格缓存，备用线程没有任务时也会退出。
 
 ## 1.1.2
 

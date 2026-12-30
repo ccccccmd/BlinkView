@@ -83,7 +83,7 @@ fn reduce(dc: HDC, src: &Bitmap, size: Size) -> Option<Bitmap> {
             return None;
         }
         let prev = SelectObject(mem, dest);
-        let mut info = bitmap_info(w, h);
+        let mut info = bitmap_info(w, h, false);
         let mut ok = false;
         if !prev.is_null() {
             let sw = src.size.w as i32;
@@ -101,7 +101,7 @@ fn reduce(dc: HDC, src: &Bitmap, size: Size) -> Option<Bitmap> {
                     sw,
                     sh,
                     src.pixels.as_ptr().cast(),
-                    &bitmap_info(sw, sh),
+                    &bitmap_info(sw, sh, src.packed()),
                     DIB_RGB_COLORS,
                     SRCCOPY,
                 ) > 0;

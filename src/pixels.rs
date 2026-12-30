@@ -82,6 +82,9 @@ pub struct Bitmap {
     pub id: u64,
     pub size: Size,
     pub pixels: Vec<u8>,
+    // Only opaque fitted images use DWORD-aligned BGR rows. Clipboard images,
+    // alpha compositing, decoded tiles and icons always retain BGRA.
+    packed: bool,
 }
 static SEQ: AtomicU64 = AtomicU64::new(1);
 pub fn bytes(len: usize) -> Result<Vec<u8>> {
@@ -97,7 +100,60 @@ impl Bitmap {
             id: SEQ.fetch_add(1, Ordering::Relaxed),
             size,
             pixels,
+            packed: false,
         }
+    }
+    pub fn bgr(size: Size) -> Result<Self> {
+        if size.pixels() == 0 || size.pixels() > MAX_COPY {
+            return Err(Failure::TooBig);
+        }
+        let stride = (size.w as usize * 3).next_multiple_of(4);
+        Ok(Self {
+            id: SEQ.fetch_add(1, Ordering::Relaxed),
+            size,
+            pixels: bytes(stride * size.h as usize)?,
+            packed: true,
+        })
+    }
+    pub fn packed(&self) -> bool {
+        self.packed
+    }
+    pub fn stride(&self) -> usize {
+        if self.packed {
+            (self.size.w as usize * 3).next_multiple_of(4)
+        } else {
+            self.size.w as usize * 4
+        }
+    }
+    pub fn bgr_row_mut(&mut self, y: usize) -> &mut [[u8; 3]] {
+        debug_assert!(self.packed);
+        let start = y * self.stride();
+        self.pixels[start..start + self.size.w as usize * 3]
+            .as_chunks_mut::<3>()
+            .0
+    }
+    pub fn expand_row(&self, y: usize, out: &mut [[u8; 4]]) {
+        debug_assert!(self.packed);
+        let start = y * self.stride();
+        let line = &self.pixels[start..start + self.size.w as usize * 3];
+        debug_assert_eq!(out.len(), self.size.w as usize);
+        for (pixel, &[b, g, r]) in out.iter_mut().zip(line.as_chunks::<3>().0) {
+            *pixel = [b, g, r, 255];
+        }
+    }
+    #[cfg(test)]
+    pub fn bgra(&self) -> Vec<u8> {
+        if !self.packed {
+            return self.pixels.clone();
+        }
+        let mut result = vec![0; self.size.pixels() as usize * 4];
+        for (y, line) in result
+            .chunks_exact_mut(self.size.w as usize * 4)
+            .enumerate()
+        {
+            self.expand_row(y, line.as_chunks_mut::<4>().0);
+        }
+        result
     }
     pub fn blank(size: Size) -> Result<Self> {
         if size.pixels() == 0 || size.pixels() > MAX_COPY {
@@ -112,21 +168,23 @@ impl Bitmap {
         let w = self.size.w as usize;
         let h = self.size.h as usize;
         if t.turns == 0 || t.turns == 2 {
+            let stride = self.stride();
+            let channels = if self.packed { 3 } else { 4 };
             let flip_y = t.turns == 2;
             let flip_x = t.mirror ^ flip_y;
             if flip_y {
                 for y in 0..h / 2 {
-                    let (one, two) = self.pixels.split_at_mut((h - y - 1) * w * 4);
-                    one[y * w * 4..(y + 1) * w * 4].swap_with_slice(&mut two[..w * 4]);
+                    let (one, two) = self.pixels.split_at_mut((h - y - 1) * stride);
+                    one[y * stride..(y + 1) * stride].swap_with_slice(&mut two[..stride]);
                 }
             }
             if flip_x {
-                for row in self.pixels.chunks_exact_mut(w * 4) {
+                for row in self.pixels.chunks_exact_mut(stride) {
                     for x in 0..w / 2 {
-                        let left = x * 4;
-                        let right = (w - x - 1) * 4;
+                        let left = x * channels;
+                        let right = (w - x - 1) * channels;
                         let (a, b) = row.split_at_mut(right);
-                        a[left..left + 4].swap_with_slice(&mut b[..4]);
+                        a[left..left + channels].swap_with_slice(&mut b[..channels]);
                     }
                 }
             }
@@ -135,13 +193,24 @@ impl Bitmap {
         self.transpose(t, &|| false)
     }
     fn transpose(&self, t: Orient, cancelled: &dyn Fn() -> bool) -> Result<Self> {
+        if self.packed {
+            self.transpose_rows::<3>(t, cancelled, Self::bgr(self.size.flipped())?)
+        } else {
+            self.transpose_rows::<4>(t, cancelled, Self::blank(self.size.flipped())?)
+        }
+    }
+    fn transpose_rows<const N: usize>(
+        &self,
+        t: Orient,
+        cancelled: &dyn Fn() -> bool,
+        mut out: Self,
+    ) -> Result<Self> {
         debug_assert_eq!(t.turns & 1, 1);
         let w = self.size.w as usize;
         let h = self.size.h as usize;
         // Work on small blocks to keep rotated writes cache-friendly.
-        let mut out = Self::blank(self.size.flipped())?;
-        let (source, _) = self.pixels.as_chunks::<4>();
-        let (target, _) = out.pixels.as_chunks_mut::<4>();
+        let stride = self.stride();
+        let target_stride = out.stride();
         let rev_y = (t.turns == 3) ^ t.mirror;
         for y0 in (0..h).step_by(32) {
             if cancelled() {
@@ -152,7 +221,9 @@ impl Bitmap {
                     let tx = if t.turns == 1 { h - 1 - y } else { y };
                     for x in x0..w.min(x0 + 32) {
                         let ty = if rev_y { w - 1 - x } else { x };
-                        target[ty * h + tx] = source[y * w + x];
+                        let to = ty * target_stride + tx * N;
+                        let from = y * stride + x * N;
+                        out.pixels[to..to + N].copy_from_slice(&self.pixels[from..from + N]);
                     }
                 }
             }
@@ -185,6 +256,7 @@ impl Bitmap {
     }
     // The common path is opaque. Flatten premultiplied transparent pixels only for display.
     pub fn background(&mut self, raw: Area) {
+        debug_assert!(!self.packed);
         // The checkerboard must retain its phase across adjacent crops. Work in
         // decoder coordinates, before the EXIF or user rotation is applied.
         let ox = (raw.x as u64 * self.size.w as u64 / raw.w as u64) as usize;
@@ -290,6 +362,30 @@ mod tests {
             .flat_map(|k| [k, 8, 240, 255 - k])
             .collect();
         assert_eq!(preview.pixels, expected);
+    }
+    #[test]
+    fn packed_rows_preserve_all_orientations_and_skip_padding() {
+        for width in 9..=12 {
+            let size = Size::new(width, 7);
+            for tag in 1..=8 {
+                let mut packed = Bitmap::bgr(size).unwrap();
+                let mut plain = Bitmap::blank(size).unwrap();
+                for y in 0..size.h as usize {
+                    for (x, p) in packed.bgr_row_mut(y).iter_mut().enumerate() {
+                        *p = [x as u8, y as u8, (x + y * 13) as u8];
+                        let pos = (x + y * width as usize) * 4;
+                        plain.pixels[pos..pos + 3].copy_from_slice(p);
+                        plain.pixels[pos + 3] = 255;
+                    }
+                }
+                let t = Orient::new(tag, 0);
+                let a = packed.orient(t).unwrap();
+                let b = plain.orient(t).unwrap();
+                assert_eq!(a.size, b.size);
+                assert_eq!(a.stride() % 4, 0);
+                assert_eq!(a.bgra(), b.pixels);
+            }
+        }
     }
     #[test]
     fn deny_large_copy() {
