@@ -1,5 +1,12 @@
 # Changelog · 更新记录
 
+## 1.0.4
+
+- GDI can display the first photo before drawing the toolbar. Starting on JPEG or WebP no longer loads COM for other formats.
+- Progressive JPEGs below six megapixels go straight to the fitted image. Larger photos retain the early preview.
+
+GDI 优先显示首图，随后绘制控件。打开 JPEG 和 WebP 时按需加载其他格式所用的系统组件。小于 600 万像素的渐进式 JPEG 直接显示适窗图，较大的照片保留预览。
+
 ## 1.0.3
 
 - Added **Open with BlinkView** to the classic context menu for individual images. On Windows 11, choose **Show more options**. Setup leaves the default viewer unchanged.

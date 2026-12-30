@@ -182,14 +182,16 @@ impl Canvas<'_> {
                 );
             } else if !nearest && w <= r.w * 2 && h <= r.h * 2 && r.w >= 256 {
                 let mut clip = RECT::default();
-                GetClipBox(dc, &mut clip);
+                let region = GetClipBox(dc, &mut clip);
                 let x = clip.left.max(r.x);
                 let y = clip.top.max(r.y);
                 let visible =
                     Rect::new(x, y, clip.right.min(r.r()) - x, clip.bottom.min(r.b()) - y);
                 if visible.w > 0 && visible.h > 0 {
                     let mut header = info;
-                    crate::raster::bands(b, r, visible, |part, pixels| {
+                    // Non-contiguous invalidation (title + dock) need not
+                    // resample the entire photo between them.
+                    let draw = |part: Rect, pixels: &[[u8; 4]]| {
                         header.bmiHeader.biWidth = part.w;
                         header.bmiHeader.biHeight = -part.h;
                         SetDIBitsToDevice(
@@ -206,7 +208,19 @@ impl Canvas<'_> {
                             &header,
                             DIB_RGB_COLORS,
                         );
-                    });
+                    };
+                    if region == COMPLEXREGION {
+                        let mut draw = draw;
+                        for y in (visible.y..visible.b()).step_by(64) {
+                            let band =
+                                Rect::new(visible.x, y, visible.w, (visible.b() - y).min(64));
+                            if RectVisible(dc, &raw(band)) != 0 {
+                                crate::raster::bands(b, r, band, &mut draw);
+                            }
+                        }
+                    } else {
+                        crate::raster::bands(b, r, visible, draw);
+                    }
                 }
             } else {
                 SetStretchBltMode(dc, if nearest { COLORONCOLOR } else { HALFTONE });

@@ -4,6 +4,7 @@ impl App {
     /// The single-file startup request already runs in parallel with window creation.
     pub fn initial(&mut self, files: Vec<PathBuf>) {
         if !files.is_empty() {
+            self.opening = true;
             self.set_selection(files);
             self.pending = Some(Kind::Open);
             self.timer(LOAD_HINT, 180);
@@ -37,6 +38,7 @@ impl App {
             return;
         }
         self.workers.invalidate();
+        self.opening = false;
         self.workers.cancel_album();
         self.cache.clear();
         self.thumbs.clear();
@@ -224,7 +226,11 @@ impl App {
                     self.current = start;
                     self.target = start;
                     self.layout();
-                    self.redraw();
+                    if self.film || self.info || self.help || self.toast.is_some() {
+                        self.redraw()
+                    } else {
+                        self.redraw_controls()
+                    }
                     self.trace("directory");
                     let queued = mem::take(&mut self.queued);
                     if queued != 0 {

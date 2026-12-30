@@ -43,6 +43,68 @@ macro_rules! resolve {
     }};
 }
 
+// Only a worker that decodes a WIC format needs the COM runtime. Keep the
+// initialization and its matching teardown on that thread.
+pub struct Apartment {
+    uninitialize: unsafe extern "system" fn(),
+    _thread: std::marker::PhantomData<*mut ()>,
+}
+impl Apartment {
+    pub fn enter() -> Result<Self> {
+        let init = resolve!(
+            "ole32.dll",
+            "CoInitializeEx",
+            unsafe extern "system" fn(*const c_void, u32) -> HRESULT
+        )
+        .ok_or_else(windows::core::Error::from_thread)?;
+        let uninitialize = resolve!("ole32.dll", "CoUninitialize", unsafe extern "system" fn())
+            .ok_or_else(windows::core::Error::from_thread)?;
+        unsafe {
+            init(
+                null(),
+                windows::Win32::System::Com::COINIT_MULTITHREADED.0 as u32,
+            )
+            .ok()?
+        };
+        Ok(Self {
+            uninitialize,
+            _thread: std::marker::PhantomData,
+        })
+    }
+    pub fn imaging_factory(&self) -> Result<windows::Win32::Graphics::Imaging::IWICImagingFactory> {
+        use windows::Win32::Graphics::Imaging::{CLSID_WICImagingFactory, IWICImagingFactory};
+        let create = resolve!(
+            "ole32.dll",
+            "CoCreateInstance",
+            unsafe extern "system" fn(
+                *const GUID,
+                *mut c_void,
+                u32,
+                *const GUID,
+                *mut *mut c_void,
+            ) -> HRESULT
+        )
+        .ok_or_else(windows::core::Error::from_thread)?;
+        let mut out = null_mut();
+        unsafe {
+            create(
+                &CLSID_WICImagingFactory,
+                null_mut(),
+                windows::Win32::System::Com::CLSCTX_INPROC_SERVER.0,
+                &IWICImagingFactory::IID,
+                &mut out,
+            )
+            .ok()?;
+            Type::from_abi(out)
+        }
+    }
+}
+impl Drop for Apartment {
+    fn drop(&mut self) {
+        unsafe { (self.uninitialize)() }
+    }
+}
+
 pub fn drawing_factory() -> Result<ID2D1Factory> {
     let make = resolve!(
         "d2d1.dll",

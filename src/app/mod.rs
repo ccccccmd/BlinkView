@@ -94,6 +94,7 @@ pub struct App {
     gpu: Option<Gpu>,
     failed_gpu: bool,
     changed: bool,
+    opening: bool,
 }
 impl App {
     pub fn new(hwnd: HWND, size: Size, dpi: u32, start: i64, workers: Workers) -> Self {
@@ -148,6 +149,7 @@ impl App {
             gpu: None,
             failed_gpu: false,
             changed: false,
+            opening: false,
             last_tile: None,
         };
         state.layout();

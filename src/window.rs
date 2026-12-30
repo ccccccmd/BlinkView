@@ -355,6 +355,9 @@ pub fn run(files: Vec<PathBuf>, start: i64) -> i32 {
                 SW_SHOWNORMAL
             },
         );
+        // ShowWindow can take long enough for the first request to finish.
+        // Drain it now rather than painting another loading frame.
+        app(App::accept);
         UpdateWindow(hwnd);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {

@@ -31,6 +31,8 @@ try {
     $runtimeFlag='-Clink-self-contained=yes'
     $env:CARGO_ENCODED_RUSTFLAGS=@(
         $runtimeFlag,
+        # Viewer errors use HRESULTs, never COM error descriptions.
+        '--cfg=windows_slim_errors',
         "--remap-path-prefix=$project=/blinkview",
         "--remap-path-prefix=$sysroot=/rust",
         "--remap-path-prefix=$cargoHome=/cargo"

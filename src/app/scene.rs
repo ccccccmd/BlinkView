@@ -45,6 +45,19 @@ fn map_rect(s: Size, a: Area, r: Rect) -> Rect {
     )
 }
 impl App {
+    pub(super) fn draw_photo(&self, c: &mut Canvas) {
+        c.fill(self.layout.head, BAR);
+        self.image_scene(c);
+    }
+    pub(super) fn redraw_controls(&self) {
+        self.redraw_part(self.layout.head);
+        self.redraw_part(self.layout.dock);
+        for b in &self.layout.buttons {
+            if !b.dock && matches!(b.action, Act::Prev | Act::Next) {
+                self.redraw_part(b.rect);
+            }
+        }
+    }
     pub(super) fn draw(&self, c: &mut Canvas) {
         let l = &self.layout;
         if l.port.overlaps(c.dirty) {

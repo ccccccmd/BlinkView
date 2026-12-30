@@ -148,7 +148,9 @@ pub fn decode(
             }
         }
     }
-    let early = progressive && src.pixels() >= 2_500_000 && goal.is_fit() && area == full.bounds();
+    // A preview of a medium-sized image can still be painting when the final
+    // scan arrives. Reserve that extra surface for larger photos.
+    let early = progressive && src.pixels() >= 6_000_000 && goal.is_fit() && area == full.bounds();
     let max_coefficients = if matches!(goal, Goal::Warm(_)) {
         24 << 20
     } else if goal.is_thumb() {

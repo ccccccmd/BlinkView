@@ -39,6 +39,7 @@ impl App {
             });
             rendered = g.finish()
         }
+        let mut photo_only = false;
         if !rendered {
             if gpu.is_some() {
                 gpu = None;
@@ -47,19 +48,45 @@ impl App {
                 self.hint(tr("已恢复普通绘制", "Using GDI"));
                 self.trace("gpu_fallback")
             }
-            self.draw(&mut Canvas {
+            let mut canvas = Canvas {
                 dc,
                 gpu: None,
                 dirty,
                 symbols: &mut symbols,
                 dpi: self.dpi,
-            });
+            };
+            // Put the first photo on screen before GDI initializes the font stack.
+            // Print requests and long-running opens always get a complete scene.
+            if self.opening
+                && !printing
+                && !self.load_hint
+                && self.fault.is_none()
+                && !self.help
+                && !self.film
+                && !self.info
+                && self.toast.is_none()
+            {
+                photo_only = true;
+                self.draw_photo(&mut canvas);
+                if self.displayed.is_some() {
+                    self.opening = false;
+                    self.redraw_controls();
+                }
+            } else {
+                if !printing {
+                    self.opening = false;
+                }
+                self.draw(&mut canvas);
+            }
         }
         self.symbols = symbols;
         if printing {
             return;
         }
         self.gpu = gpu;
+        if rendered {
+            self.opening = false;
+        }
         if let Some(mark) = self.mark.take() {
             if self.metrics.active {
                 unsafe {
@@ -75,6 +102,17 @@ impl App {
             if self.metrics.active {
                 self.timer(SAVED, 3100)
             }
+        }
+        if self.metrics.active
+            && !photo_only
+            && !self.metrics.controls_drawn
+            && self.displayed.is_some()
+        {
+            unsafe {
+                GdiFlush();
+            }
+            self.metrics.controls_drawn = true;
+            self.trace("controls");
         }
     }
 }

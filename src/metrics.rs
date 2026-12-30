@@ -15,6 +15,7 @@ pub struct Metrics {
     hz: i64,
     request: i64,
     pub active: bool,
+    pub controls_drawn: bool,
 }
 impl Metrics {
     pub fn new(start: i64) -> Self {
@@ -25,6 +26,7 @@ impl Metrics {
             hz,
             request: start,
             active: std::env::var_os("BLINKVIEW_TRACE").is_some(),
+            controls_drawn: false,
         }
     }
     pub fn next(&mut self) {

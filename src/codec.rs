@@ -8,7 +8,7 @@ use std::io::Seek;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows::{
-    Win32::{Foundation::GENERIC_READ, Graphics::Imaging::*, System::Com::*},
+    Win32::{Foundation::GENERIC_READ, Graphics::Imaging::*},
     core::{Interface, PCWSTR},
 };
 
@@ -23,28 +23,15 @@ impl From<windows::core::Error> for Failure {
 #[derive(Default)]
 pub struct Decoder {
     factory: Option<IWICImagingFactory>,
-    com: bool,
-}
-impl Drop for Decoder {
-    fn drop(&mut self) {
-        self.factory.take();
-        if self.com {
-            unsafe { CoUninitialize() }
-        }
-    }
+    // Fields drop in declaration order, so release the factory before COM.
+    apartment: Option<crate::on_demand::Apartment>,
 }
 impl Decoder {
     fn wic(&mut self) -> Result<&IWICImagingFactory> {
-        if !self.com {
-            unsafe {
-                CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
-            }
-            self.com = true;
-        }
         if self.factory.is_none() {
-            self.factory = Some(unsafe {
-                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?
-            });
+            let apt = crate::on_demand::Apartment::enter()?;
+            self.factory = Some(apt.imaging_factory()?);
+            self.apartment = Some(apt);
         }
         self.factory.as_ref().ok_or(Failure::Unsupported)
     }
