@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/logo.svg" width="72" height="72" alt=""></p>
 <h1 align="center">BlinkView</h1>
-<p align="center">A native image viewer for Windows 11 x64, written in Rust.</p>
+<p align="center">A lightweight image viewer for Windows 10 and 11 (x64), written in Rust.</p>
 <p align="center">
   <a href="README.zh-CN.md" lang="zh-CN">简体中文</a> ·
   <a href="https://ccccccmd.github.io/BlinkView/">Website</a> ·
@@ -9,6 +9,7 @@
   <a href="BUILD.md">Build</a> ·
   <a href="LICENSE">Apache 2.0</a>
 </p>
+<p align="center"><sub>Tested on Windows 11 x64. Windows 10 x64 (version 1607 or later) is untested.</sub></p>
 
 ![BlinkView displaying a mountain and its reflection at dusk](site/media/summit-en.webp)
 
@@ -19,8 +20,8 @@ BlinkView opens the photo you picked before it reads the rest of the folder. You
 
 - To upgrade, close BlinkView and select the same install scope and folder. For the portable edition, extract the ZIP to a new folder.
 - Run the file ending in `-win-x64-Setup.exe`. Install for the current user in `%LOCALAPPDATA%\Programs\BlinkView` or for all users in `%ProgramFiles%\BlinkView`. You can choose another folder. Installing for everyone requires an administrator.
-- Right-click one supported image and choose **Open with BlinkView**. On Windows 11, choose **Show more options** first. This opens the image once and keeps your existing default viewer.
-- Setup also adds BlinkView to Start and Open with. The desktop shortcut is optional. To make BlinkView your default viewer, choose file types in Windows Settings → Apps → Default apps. To uninstall, go to Apps → Installed apps.
+- Right-click a single image. On Windows 10, choose **Open with BlinkView**. On Windows 11, choose **Show more options → Open with BlinkView**. Your default viewer stays the same.
+- Setup also adds BlinkView to Start and Open with. The desktop shortcut is optional. To make BlinkView your default viewer, choose file types in Windows Settings → Apps → Default apps. To uninstall, select BlinkView under **Apps & features** on Windows 10 or **Installed apps** on Windows 11.
 - For the portable edition, extract the ZIP and run `BlinkView.exe`. This edition does not register file associations.
 - The binaries are unsigned. Check the SHA-256 values supplied with the release before running them.
 

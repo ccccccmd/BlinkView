@@ -1,6 +1,6 @@
 {
-  "title": "Windows 图片查看器",
-  "description": "用 BlinkView 看照片、滚轮翻图、适宽阅读长截图。按 S 保存看图习惯。适用于 Windows 11 x64，免费开源。",
+  "title": "适用于 Windows 10 和 11 的图片查看器",
+  "description": "用 BlinkView 翻看照片、放大细节、适宽阅读长截图。免费开源，面向 Windows 10 和 11（x64），目前仅在 Windows 11 上实测。",
   "skip": "跳到正文",
   "navigation": "主导航",
   "features": "看图功能",
@@ -68,6 +68,7 @@
     "小图"
   ],
   "start": "选择安装方式",
+  "compatibility": "已在 Windows 11 x64 上实测。Windows 10 x64 需 1607 或更高版本，尚未实测。",
   "installer": "Windows 安装版",
   "setup_note": "默认只为当前用户安装。为所有用户安装需要管理员权限。升级时请先关闭 BlinkView，沿用原来的安装范围和目录。",
   "zip": "便携版",
@@ -75,7 +76,7 @@
   "formats_q": "可以打开哪些图片？",
   "formats_a": "直接支持 JPEG、PNG、BMP 和 WebP。HEIC、HEIF、AVIF 需要 Windows 装有相应的解码器。动图只显示第一帧。",
   "defaults_q": "能保留原来的默认看图器吗？",
-  "defaults_a": "可以。安装后，在 Windows 11 里右键单张图片，选「显示更多选项 → 用 BlinkView 打开」。想改默认看图器，可在「设置 → 应用 → 默认应用」里按格式选择。便携版不添加右键菜单。",
+  "defaults_a": "可以。安装后右键单张图片，在 Windows 10 上选「用 BlinkView 打开」，在 Windows 11 上选「显示更多选项 → 用 BlinkView 打开」。想改默认看图器，可在「设置 → 应用 → 默认应用」里按格式选择。便携版不添加右键菜单。",
   "safety_q": "怎样核对下载的文件？",
   "safety_a": "安装包和程序目前没有数字签名。运行前，可以将文件的 SHA-256 值与发布页提供的校验值核对。",
   "hash": "查看校验值",

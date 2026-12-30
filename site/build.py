@@ -13,6 +13,7 @@ import tomllib
 SITE = Path(__file__).resolve().parent
 ROOT = SITE.parent
 VERSION = "v" + tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]["version"]
+PLATFORM = "Windows 10 / 11 x64"
 # First frame (ms), fitted frame (ms), private memory after settling (MiB).
 MEASUREMENTS = [
     ("JPEG", 64.82, 64.82, 9.21),
@@ -183,7 +184,7 @@ def render(out, repository, code, tag, assets, local=False, site_url=""):
         prefix = base + "../" if local else f"{repo}/releases/download/{tag}/"
         setup, portable = files(tag)
         data.update(download_link=prefix + setup, portable_link=prefix + portable, action_icon="windows",
-                    info=f'{tag} · Windows 11 x64 · {data["free"]}')
+                    info=f'{tag} · {PLATFORM} · {data["free"]}')
         for name in manifests(tag):
             if name in assets:
                 data["hash_link"] = f'<a href="{prefix}{name}">{data["hash"]}</a>'
@@ -191,7 +192,7 @@ def render(out, repository, code, tag, assets, local=False, site_url=""):
     else:
         data.update(download_link=tree + "BUILD.md", portable_link=manual, action_icon="out",
                     action=data["build"], portable=data["guide"],
-                    info=f'Windows 11 x64 · {data["availability"]}')
+                    info=f'{PLATFORM} · {data["availability"]}')
     text = Template((SITE / "index.html").read_text("utf-8")).substitute(data)
     (page / "index.html").write_text(text, "utf-8", newline="\n")
 

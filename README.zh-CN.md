@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/logo.svg" width="72" height="72" alt=""></p>
 <h1 align="center">BlinkView</h1>
-<p align="center">用 Rust 开发的 Windows 11 x64 原生图片查看器。</p>
+<p align="center">用 Rust 开发的轻量图片查看器，面向 Windows 10 和 11（x64）。</p>
 <p align="center">
   <a href="README.md" lang="en">English</a> ·
   <a href="https://ccccccmd.github.io/BlinkView/zh-CN/">官网</a> ·
@@ -9,6 +9,7 @@
   <a href="BUILD.md">构建</a> ·
   <a href="LICENSE">Apache 2.0</a>
 </p>
+<p align="center"><sub>已在 Windows 11 x64 上实测。Windows 10 x64 需 1607 或更高版本，尚未实测。</sub></p>
 
 ![BlinkView 显示暮色下的雪峰与倒影](site/media/summit-zh.webp)
 
@@ -19,8 +20,8 @@ BlinkView 先显示你打开的照片，再读取同一文件夹里的其他图�
 
 - 升级前请关闭 BlinkView，选择原来的安装范围和目录。便携版请解压到新文件夹。
 - 运行文件名以 `-win-x64-Setup.exe` 结尾的安装包。默认只为当前用户安装，目录为 `%LOCALAPPDATA%\Programs\BlinkView`。为所有用户安装时，默认目录为 `%ProgramFiles%\BlinkView`，需要管理员权限。两种方式都可以自选目录。
-- 右键单张支持的图片，选择「用 BlinkView 打开」。Windows 11 上先点「显示更多选项」。这次用 BlinkView 看图，原来的默认看图器保持不变。
-- 也可以从开始菜单或「打开方式」启动，桌面快捷方式可选。要设为默认看图器，请进入 Windows「设置 → 应用 → 默认应用」，找到 BlinkView 并选择图片格式。可以在「应用 → 已安装的应用」里卸载。
+- 右键单张图片。在 Windows 10 上选「用 BlinkView 打开」，在 Windows 11 上选「显示更多选项 → 用 BlinkView 打开」。这不会更改默认看图器。
+- 也可以从开始菜单或「打开方式」启动，桌面快捷方式可选。要设为默认看图器，请进入 Windows「设置 → 应用 → 默认应用」，找到 BlinkView 并选择图片格式。卸载时，在 Windows 10 的「应用和功能」或 Windows 11 的「已安装的应用」里找到 BlinkView。
 - 便携版解压后直接运行 `BlinkView.exe`，不会注册文件关联。
 - 安装包和程序目前没有数字签名。运行前请核对发布时提供的 SHA-256 校验值。
 

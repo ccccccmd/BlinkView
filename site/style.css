@@ -137,6 +137,8 @@ details a { text-decoration: underline; text-underline-offset: 4px }
 }
 .closing .wrap { align-self: stretch; margin-block: 0; display: flex; flex-direction: column; justify-content: center }
 .install { margin-block: auto }
+.install h2 { margin-bottom: 12px }
+.compatibility { color: var(--muted); font-size: 16px; line-height: 1.6; text-wrap: pretty; margin-bottom: clamp(28px, 3vw, 48px) }
 .options { display: grid; gap: 40px }
 .options > div { display: flex; flex-direction: column; align-items: start }
 .options h3 { display: flex; align-items: center; gap: 10px }

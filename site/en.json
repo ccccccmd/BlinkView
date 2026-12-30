@@ -1,6 +1,6 @@
 {
-  "title": "Image viewer for Windows",
-  "description": "Browse photos with the wheel, zoom in on details and read tall screenshots. BlinkView is a free, open-source image viewer for Windows 11 x64.",
+  "title": "Image viewer for Windows 10 and 11",
+  "description": "Browse photos, zoom in and read tall screenshots with BlinkView, a free, open-source viewer for Windows 10 and 11 (x64). Tested on Windows 11 only.",
   "skip": "Skip to content",
   "navigation": "Main navigation",
   "features": "Features",
@@ -68,6 +68,7 @@
     "Small pattern"
   ],
   "start": "Two ways to run BlinkView",
+  "compatibility": "Tested on Windows 11 x64. Windows 10 x64 (version 1607 or later) is untested.",
   "installer": "Windows installer",
   "setup_note": "Install for yourself or, with admin approval, for everyone. To upgrade, close BlinkView and keep the same scope and folder.",
   "zip": "Portable edition",
@@ -75,7 +76,7 @@
   "formats_q": "Which formats can I open?",
   "formats_a": "JPEG, PNG, BMP and WebP work out of the box. HEIC, HEIF and AVIF depend on the codecs installed in Windows. For animated files BlinkView displays the first frame.",
   "defaults_q": "Can I keep my current default viewer?",
-  "defaults_a": "Yes. After installation, right-click one image in Windows 11 and choose Show more options → Open with BlinkView. To change the default for a file type, go to Settings → Apps → Default apps. The portable edition adds no menus.",
+  "defaults_a": "Yes. Right-click one image and choose Open with BlinkView on Windows 10. On Windows 11, choose Show more options → Open with BlinkView. To change the default for a file type, go to Settings → Apps → Default apps. The portable edition adds no menus.",
   "safety_q": "How can I check the download?",
   "safety_a": "The installer and app are unsigned. Compare the SHA-256 hash of your download with the release checksum before running it.",
   "hash": "View checksums",
