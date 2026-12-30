@@ -8,18 +8,18 @@ impl App {
             self.set_selection(files);
             self.pending = Some(Kind::Open);
             self.timer(LOAD_HINT, 180);
-            self.layout();
         }
+        self.layout();
     }
     fn set_selection(&mut self, files: Vec<PathBuf>) {
         self.need_scan = true;
         self.scanning = true;
         self.explicit_selection = files.len() > 1;
         if self.explicit_selection {
-            self.files = vec![files[0].clone()];
+            self.files = vec![files[0].clone()].into();
             self.selection = Some(files);
         } else {
-            self.files = files;
+            self.files = files.into();
             self.selection = None;
         }
     }
@@ -29,8 +29,8 @@ impl App {
             self.cache.clear();
             self.thumbs.clear();
             self.start(self.current, self.turns);
-        } else if let Some(p) = self.files.get(self.current) {
-            self.open(vec![p.clone()])
+        } else if !self.files.is_empty() {
+            self.open(vec![self.files.path(self.current)])
         }
     }
     pub fn open(&mut self, files: Vec<PathBuf>) {
@@ -80,9 +80,8 @@ impl App {
         self.last_tile = None;
         self.load_hint = false;
         self.toast = None;
-        let path = self.files[index].clone();
         if turns == 0
-            && let Some(f) = self.cache.take(&path)
+            && let Some(f) = self.cache.take(index)
         {
             self.workers.invalidate();
             self.commit(Some(f), None, turns);
@@ -90,7 +89,7 @@ impl App {
         }
         self.timer(LOAD_HINT, 180);
         let goal = Goal::Fit(self.layout.port.size());
-        let mut job = Job::new(&path, turns, Kind::Open, goal);
+        let mut job = Job::new(self.files.path(index), turns, Kind::Open, goal);
         if index == self.current && turns == (self.turns + 1) % 4 {
             // Reuse an immutable fit buffer. The worker creates the new orientation
             // while the UI can still paint the old frame or cancel this request.
@@ -171,7 +170,7 @@ impl App {
             && !prev.partial
             && let Ok(owned) = Arc::try_unwrap(prev)
         {
-            self.cache.put(self.files[self.current].clone(), owned)
+            self.cache.put(self.current, owned)
         }
         self.stop(LOAD_HINT);
         self.load_hint = false;
@@ -196,7 +195,7 @@ impl App {
             self.view = Some(View::new(self.layout.port, f.src, self.reading))
         }
         if !upgrade && !self.opening {
-            let title = crate::shell::image_title(&self.files[self.current]);
+            let title = crate::shell::image_title(self.files.name(self.current));
             unsafe {
                 SetWindowTextW(self.hwnd, title.as_ptr());
             }
@@ -253,7 +252,7 @@ impl App {
                 }
                 Answer::Loaded { job, frame, .. } => match job.kind {
                     Kind::Open => {
-                        if self.files.get(self.target) != Some(&job.path) {
+                        if !self.files.matches(self.target, &job.path) {
                             continue;
                         }
                         match frame {
@@ -273,7 +272,11 @@ impl App {
                             {
                                 self.use_detail(frame);
                                 self.mark = Some("detail");
-                                if self.film {
+                                if self.tile.is_some() {
+                                    // An overlay updates only the picture. The minimap and
+                                    // filmstrip still show the unchanged fitted frame.
+                                    self.redraw_part(self.layout.port)
+                                } else if self.film {
                                     self.redraw()
                                 } else {
                                     self.redraw_view()
@@ -302,19 +305,19 @@ impl App {
                         self.timer(REFINE, 90);
                         self.timer(IDLE, 200);
                     }
-                    Kind::Thumb => {
+                    Kind::Thumb(index) => {
                         if self.film
                             && let Ok(f) = frame
                         {
-                            self.thumbs.put(job.path, f);
+                            self.thumbs.put(index, f);
                             self.redraw_part(self.layout.film)
                         }
                     }
-                    Kind::Prefetch => {
+                    Kind::Prefetch(index) => {
                         if let Ok(f) = frame
-                            && self.files.get(self.current) != Some(&job.path)
+                            && self.current != index
                         {
-                            self.cache.put(job.path, f);
+                            self.cache.put(index, f);
                             self.trace("prefetch")
                         }
                     }
@@ -331,13 +334,11 @@ impl App {
             let first = self.layout.first;
             let to = (first + self.layout.slots).min(self.files.len());
             for i in first..to {
-                if (i != self.current || self.displayed.is_none())
-                    && self.thumbs.get(&self.files[i]).is_none()
-                {
+                if (i != self.current || self.displayed.is_none()) && self.thumbs.get(i).is_none() {
                     jobs.push(Job::new(
-                        &self.files[i],
+                        self.files.path(i),
                         0,
-                        Kind::Thumb,
+                        Kind::Thumb(i),
                         Goal::Thumb(Size::new(184, 132)),
                     ));
                 }
@@ -349,13 +350,11 @@ impl App {
             && self.view.is_some_and(|v| v.mode == Mode::Fit)
         {
             let next = (self.current as i64 + self.direction as i64) as usize;
-            if let Some(path) = self.files.get(next)
-                && self.cache.get(path).is_none()
-            {
+            if next < self.files.len() && self.cache.get(next).is_none() {
                 jobs.push(Job::new(
-                    path,
+                    self.files.path(next),
                     0,
-                    Kind::Prefetch,
+                    Kind::Prefetch(next),
                     Goal::Warm(self.layout.port.size()),
                 ));
             }

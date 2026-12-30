@@ -84,6 +84,44 @@ def test_transforms(exe, folder):
     print('alpha, orientation x4, wheel, fit, three sizes, Esc, source bytes OK')
 
 
+def test_album_cache(exe, folder):
+    # Duplicate names must keep distinct pixels through cache hits and F5.
+    photos = []
+    for i in (31, 99):
+        path = folder / str(i) / 'same.png'
+        path.parent.mkdir()
+        path.write_bytes(sample(i))
+        photos.append(path)
+    with Window(exe, *photos) as v, Surface(v.size) as dib:
+        image_ready(v)
+        initial = next(e.index for e in v.events if e.stage == 'directory')
+        assert grab(v, dib)[0][0] == 31
+        for _ in range(2):
+            for index, red in [(3-initial, 99), (initial, 31)]:
+                v.key(39 if index == 2 else 37)
+                v.wait('image', index=index)
+                assert grab(v, dib)[0][0] == red
+        photos[0].write_bytes(sample(73))
+        v.key(116)
+        v.wait('image', index=initial)
+        assert grab(v, dib)[0][0] == 73
+
+    # Cross the frame-count cap in both directions, including cache misses.
+    album = folder / 'long'
+    album.mkdir()
+    for i in range(1, 26):
+        (album/f'{i}.png').write_bytes(sample(i))
+    with Window(exe, album/'1.png') as v, Surface(v.size) as dib:
+        image_ready(v)
+        for key, sequence in [(39, range(2, 26)), (37, range(24, 0, -1))]:
+            for index in sequence:
+                v.key(key)
+                v.wait('image', index=index)
+                assert v.title.startswith(f'{index}.png ')
+                assert grab(v, dib)[0][0] == index
+    print('same names in different folders, F5, 25-image reversal past cache limit OK')
+
+
 def test_paths(exe, folder, samples):
     deep = folder
     while len(str(deep)) < 300:
@@ -142,3 +180,4 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='BlinkView-Controls-') as root:
         test_transforms(args.exe, Path(root))
         test_paths(args.exe, Path(root), args.samples)
+        test_album_cache(args.exe, Path(root))

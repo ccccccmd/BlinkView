@@ -4,12 +4,14 @@
 #include <stdio.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 #include <wchar.h>
 /* The x86_64-pc-windows-gnu Rust runtime links msvcrt, not UCRT. */
 #if defined(__MINGW32__) && defined(_UCRT)
 #undef _UCRT
 #endif
 #include <setjmp.h>
+#include <windows.h>
 #include <jpeglib.h>
 
 typedef int (*Check)(void *context, int preview);
@@ -27,12 +29,15 @@ struct Session {
     uint32_t capacity;
     void *context;
     int error;
+    struct BlockStore *store;
 };
 
 static void failed(j_common_ptr c) {
     struct Session *s=(struct Session *)c;
     longjmp(s->abort, 1);
 }
+#include "progressive.h"
+
 static void quiet(j_common_ptr c,int level){
     if (level < 0) {
         c->err->num_warnings++;
@@ -89,6 +94,13 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
     d->out_color_space=JCS_EXT_BGRA;
     d->buffered_image=r->preview!=0;
     if (r->preview) d->do_block_smoothing=FALSE;
+    if (r->preview && d->progressive_mode && !d->arith_code &&
+        d->comps_in_scan==d->num_components && d->Ss==0 && d->Se==0 && d->Ah==0) {
+        s->store->remaining=r->max_coefficients;
+        s->store->preview=1;
+        d->mem->request_virt_barray=request_blocks;
+        d->mem->access_virt_barray=access_blocks;
+    }
     if (!jpeg_start_decompress(d) || d->output_components!=4 ||
         r->w>d->output_width || r->h>d->output_height ||
         r->x>d->output_width-r->w || r->y>d->output_height-r->h) return 1;
@@ -98,6 +110,7 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
         int status=rows(s,dst,r->w,r->h);
         if (status) return status;
         if (s->check(s->context,1)) return 2;
+        s->store->preview=0;
         if (!jpeg_finish_output(d)) return 1;
         unsigned count=0;
         while(!jpeg_input_complete(d)) {
@@ -105,6 +118,7 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
             if ((++count&31)==0 && s->check(s->context,0)) return 2;
         }
         if (!jpeg_start_output(d,d->input_scan_number)) return 1;
+        s->store->final_pass=1;
     } else {
         if (r->x||r->w!=d->output_width) {
             unsigned x=r->x,w=r->w;
@@ -132,6 +146,8 @@ int bv_jpeg(const wchar_t *path,const struct Request *r,uint8_t *dst,
     /* Amortize the codec's small source requests on regular files. */
     setvbuf(f,NULL,_IOFBF,65536);
     struct Session s={0};
+    struct BlockStore store={0};
+    s.store=&store;
     s.d.err=jpeg_std_error(&s.err);
     s.err.error_exit=failed;
     s.err.emit_message=quiet;
@@ -139,6 +155,7 @@ int bv_jpeg(const wchar_t *path,const struct Request *r,uint8_t *dst,
     s.strip=strip; s.capacity=(uint32_t)(len/(4u*r->w));
     int status=unpack(&s,f,r,dst);
     jpeg_destroy_decompress(&s.d);
+    release_blocks(&store);
     fclose(f);
     return status;
 }

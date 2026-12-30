@@ -273,6 +273,8 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
 }
 pub fn run(files: Vec<PathBuf>, start: i64, language: Option<crate::preferences::Language>) -> i32 {
     unsafe {
+        // Let the image thread start while Windows returns the work area and DPI.
+        let mut workers = Workers::new();
         let mut work = RECT::default();
         SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut work as *mut RECT).cast(), 0);
         let dpi = GetDpiForSystem().max(96);
@@ -282,10 +284,9 @@ pub fn run(files: Vec<PathBuf>, start: i64, language: Option<crate::preferences:
         let height = dip(dpi, 795)
             .min((work.bottom - work.top) * 88 / 100)
             .max(270);
-        let mut workers = Workers::new();
         if let Some(path) = files.first() {
             let port = Size::new(width as u32, (height - Layout::header(dpi)).max(1) as u32);
-            workers.focus(Job::new(path, 0, Kind::Open, Goal::Fit(port)));
+            workers.focus(Job::new(path.clone(), 0, Kind::Open, Goal::Fit(port)));
         }
         // Let the first decoder run while we read the small preferences file.
         let prefs = crate::preferences::Preferences::load();

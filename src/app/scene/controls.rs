@@ -25,9 +25,7 @@ impl App {
             if let Some(f) = if current {
                 self.displayed.as_deref()
             } else {
-                self.thumbs
-                    .get(&self.files[i])
-                    .or_else(|| self.cache.get(&self.files[i]))
+                self.thumbs.get(i).or_else(|| self.cache.get(i))
             } {
                 c.image(fit_rect(f.bitmap.size, inner.inset(1)), &f.bitmap, false)
             } else {

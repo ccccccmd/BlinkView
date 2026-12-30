@@ -18,8 +18,8 @@ impl Canvas<'_> {
         self.text(r, text, color, (dip, bold), center, false);
     }
 
-    // Only the first-frame captions need the shorter path. Preserve normal
-    // Windows text layout for dialogs, help and the settings panel.
+    // Short captions on the canvas and reading map use the direct path.
+    // Preserve Windows text layout for dialogs, help and settings.
     pub fn caption(
         &mut self,
         r: Rect,

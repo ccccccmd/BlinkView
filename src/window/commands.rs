@@ -182,7 +182,9 @@ pub(super) fn external(hwnd: HWND, cmd: usize) {
         }
         app::FULL => toggle_full(hwnd),
         app::SHOW_FILE => {
-            if let Some(Some(path)) = app(|s| s.files.get(s.current).cloned()) {
+            if let Some(Some(path)) =
+                app(|s| (!s.files.is_empty()).then(|| s.files.path(s.current)))
+            {
                 shell::reveal(&path)
             }
         }

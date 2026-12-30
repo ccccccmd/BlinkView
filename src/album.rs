@@ -4,6 +4,85 @@ use std::{
     ffi::OsStr,
     path::{Path, PathBuf},
 };
+// A scanned directory shares one parent. Explicit selections can have
+// duplicate names in different folders and retain their absolute paths.
+#[derive(Default)]
+pub struct Album {
+    folder: Option<PathBuf>,
+    entries: Box<[PathBuf]>,
+}
+
+impl From<Vec<PathBuf>> for Album {
+    fn from(entries: Vec<PathBuf>) -> Self {
+        Self {
+            folder: None,
+            entries: entries.into_boxed_slice(),
+        }
+    }
+}
+
+impl Album {
+    pub fn scanned(
+        folder: Option<PathBuf>,
+        mut items: Vec<PathBuf>,
+        path: PathBuf,
+    ) -> (Self, usize) {
+        let selected = if folder.is_some() {
+            path.file_name().map(Path::new).unwrap_or(&path)
+        } else {
+            &path
+        };
+        let start = items
+            .iter()
+            .position(|p| p == selected)
+            .or_else(|| {
+                items
+                    .iter()
+                    .position(|p| p.as_os_str().eq_ignore_ascii_case(selected.as_os_str()))
+            })
+            .unwrap_or_else(|| {
+                items.insert(0, selected.to_owned());
+                0
+            });
+        (
+            Self {
+                folder,
+                entries: items.into_boxed_slice(),
+            },
+            start,
+        )
+    }
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+    pub fn name(&self, index: usize) -> &Path {
+        &self.entries[index]
+    }
+    pub fn path(&self, index: usize) -> PathBuf {
+        let entry = self.name(index);
+        match &self.folder {
+            Some(dir) => dir.join(entry),
+            None => entry.to_owned(),
+        }
+    }
+    pub fn matches(&self, index: usize, path: &Path) -> bool {
+        let Some(entry) = self.entries.get(index) else {
+            return false;
+        };
+        if let Some(dir) = &self.folder {
+            path.parent() == Some(dir.as_path())
+                && path
+                    .file_name()
+                    .is_some_and(|s| s.eq_ignore_ascii_case(entry.as_os_str()))
+        } else {
+            entry == path
+        }
+    }
+}
+
 pub fn supported(path: &Path) -> bool {
     let Some(e) = path.extension().and_then(OsStr::to_str) else {
         return false;
@@ -75,6 +154,32 @@ pub fn sort(items: &mut [PathBuf]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shared_folder_preserves_selected_paths_and_missing_entries() {
+        let folder = PathBuf::from(r"D:\相册");
+        let (files, index) = Album::scanned(
+            Some(folder.clone()),
+            vec!["1.png".into(), "2.png".into()],
+            folder.join("2.PNG"),
+        );
+        assert_eq!(index, 1);
+        assert_eq!(files.name(index), Path::new("2.png"));
+        assert!(files.matches(index, &folder.join("2.PNG")));
+        assert!(!files.matches(index, Path::new(r"E:\相册\2.png")));
+        assert_eq!(files.path(0), folder.join("1.png"));
+        let (missing, index) =
+            Album::scanned(Some(folder.clone()), vec![], folder.join("missing.png"));
+        assert_eq!(missing.path(index), folder.join("missing.png"));
+        let other = PathBuf::from(r"E:\相册\2.png");
+        let (mixed, index) = Album::scanned(
+            None,
+            vec![folder.join("2.png"), other.clone()],
+            other.clone(),
+        );
+        assert_eq!(index, 1);
+        assert_eq!(mixed.path(index), other);
+        assert_ne!(mixed.path(0), mixed.path(index));
+    }
     #[test]
     fn order() {
         let mut names = [

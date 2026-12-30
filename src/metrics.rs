@@ -19,13 +19,16 @@ pub struct Metrics {
 }
 impl Metrics {
     pub fn new(start: i64) -> Self {
+        let active = std::env::var_os("BLINKVIEW_TRACE").is_some();
         let mut hz = 0;
-        unsafe { QueryPerformanceFrequency(&mut hz) };
+        if active {
+            unsafe { QueryPerformanceFrequency(&mut hz) };
+        }
         Self {
             start,
             hz,
             request: start,
-            active: std::env::var_os("BLINKVIEW_TRACE").is_some(),
+            active,
             controls_drawn: false,
         }
     }

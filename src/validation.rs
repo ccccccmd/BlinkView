@@ -77,6 +77,33 @@ fn cancel_large_jpeg() {
     assert!(matches!(r, Err(Failure::Cancelled)));
 }
 #[test]
+fn cancel_during_progressive_expansion_then_reopen() {
+    let mut decoder = Decoder::default();
+    let src = sample("lake-24MP.jpg");
+    let target = Goal::Fit(Size::new(1500, 1000));
+    let previewed = Cell::new(false);
+    let polls = Cell::new(0);
+    let cancel = || {
+        if previewed.get() {
+            polls.set(polls.get() + 1);
+        }
+        polls.get() >= 4
+    };
+    let aborted = decoder.decode(&src, target, 0, &cancel, &|frame| {
+        assert!(frame.partial);
+        previewed.set(true);
+    });
+    assert!(previewed.get());
+    assert!(matches!(aborted, Err(Failure::Cancelled)));
+
+    let reopened = decoder.decode(&src, target, 0, &|| false, &|_| {}).unwrap();
+    let reference = open("lake-24MP-seq.jpg", target, 0);
+    assert!(!reopened.partial);
+    assert_eq!(reopened.bitmap.size, reference.bitmap.size);
+    assert!(reopened.bitmap.pixels == reference.bitmap.pixels);
+}
+
+#[test]
 fn four_rotations_preserve_every_pixel() {
     let g = Goal::Fit(Size::new(1440, 900));
     let original = open("lake-24MP-seq.jpg", g, 0);

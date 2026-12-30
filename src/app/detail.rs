@@ -89,7 +89,7 @@ impl App {
         self.pending = Some(Kind::Tile);
         self.timer(LOAD_HINT, 180);
         self.workers.focus(Job::new(
-            &self.files[self.current],
+            self.files.path(self.current),
             self.turns,
             Kind::Tile,
             Goal::Tile(area, v.scale),

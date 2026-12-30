@@ -319,7 +319,7 @@ impl App {
                 self.last_tile = None;
                 self.pending = Some(Kind::Copy);
                 self.workers.focus(Job::new(
-                    &self.files[self.current],
+                    self.files.path(self.current),
                     self.turns,
                     Kind::Copy,
                     Goal::Copy,

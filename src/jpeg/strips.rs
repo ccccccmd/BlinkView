@@ -5,6 +5,16 @@ use crate::pixels::{Bitmap, Failure, Result};
 use crate::raster::Reducer;
 
 pub(super) const ROWS: u32 = 16;
+// Collect enough final lines to let libjpeg retire its first coefficient
+// pages before allocating the fitted destination. Bound scratch to 512 KiB.
+pub(super) const PROGRESSIVE_ROWS: u32 = 64;
+pub(super) fn band_height(width: u32, progressive: bool) -> u32 {
+    if progressive && width <= 2048 {
+        PROGRESSIVE_ROWS
+    } else {
+        ROWS
+    }
+}
 
 struct Sample {
     bitmap: Bitmap,
@@ -61,6 +71,7 @@ pub(super) struct Strips {
     input: Size,
     sample: Option<Sample>,
     fit: Option<Reducer>,
+    target: Size,
 }
 
 impl Strips {
@@ -72,18 +83,27 @@ impl Strips {
         } else {
             None
         };
-        let fit = if thumbnail {
+        let fit = if thumbnail || preview {
             None
         } else {
             Some(Reducer::new(input, dst)?)
         };
-        Ok(Self { input, sample, fit })
+        Ok(Self {
+            input,
+            sample,
+            fit,
+            target: dst,
+        })
     }
 
     pub(super) fn push(&mut self, y: u32, data: &[u8]) -> bool {
         if let Some(sample) = self.sample.as_mut() {
             sample.push(self.input, y, data)
         } else {
+            // Do not reserve or clear the fitted surface before the preview.
+            if self.fit.is_none() && y == 0 {
+                self.fit = Reducer::new(self.input, self.target).ok();
+            }
             self.fit.as_mut().is_some_and(|r| r.push(y, data))
         }
     }
@@ -103,6 +123,19 @@ impl Strips {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn final_buffer_is_deferred_until_the_first_final_row() {
+        let input = Size::new(64, 16);
+        let target = Size::new(32, 8);
+        let mut s = Strips::new(input, target, true, false).unwrap();
+        let pixels = vec![255; (input.pixels() * 4) as usize];
+        assert!(s.push(0, &pixels));
+        assert!(s.fit.is_none());
+        assert_eq!(s.preview().unwrap().size, input);
+        assert!(s.fit.is_none());
+        assert!(s.push(0, &pixels));
+        assert_eq!(s.finish().unwrap().size, target);
+    }
     #[test]
     fn strip_sampling_matches_full_preview() {
         let input = Size::new(725, 831);

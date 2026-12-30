@@ -54,7 +54,7 @@ pub struct App {
     pub full: bool,
     pub layout: Layout,
     pub view: Option<View>,
-    pub files: Vec<PathBuf>,
+    pub files: crate::album::Album,
     pub current: usize,
     pub target: usize,
     pub turns: u8,
@@ -113,7 +113,7 @@ impl App {
     ) -> Self {
         workers.attach(hwnd);
         let acceleration = std::env::var("BLINKVIEW_RENDERER").as_deref() == Ok("d2d");
-        let mut state = Self {
+        let state = Self {
             hwnd,
             size,
             dpi,
@@ -121,7 +121,7 @@ impl App {
             full: false,
             layout: Layout::default(),
             view: None,
-            files: Vec::new(),
+            files: Default::default(),
             current: 0,
             target: 0,
             turns: 0,
@@ -146,10 +146,10 @@ impl App {
             toast: None,
             load_hint: false,
             tooltip: false,
-            thumbs: Cache::new(crate::cache::THUMB_MIB),
+            thumbs: Cache::new(crate::cache::THUMB_MIB, 96),
             pending: None,
             workers,
-            cache: Cache::new(crate::cache::NEIGHBOR_MIB),
+            cache: Cache::new(crate::cache::NEIGHBOR_MIB, 16),
             direction: 1,
             flipped: false,
             scroll: None,
@@ -169,7 +169,6 @@ impl App {
             last_motion: None,
             last_tile: None,
         };
-        state.layout();
         state.trace("window");
         state
     }
@@ -187,9 +186,12 @@ impl App {
         dip(self.dpi, v)
     }
     pub fn filename(&self, index: usize) -> String {
+        if index >= self.files.len() {
+            return String::new();
+        }
         self.files
-            .get(index)
-            .and_then(|p| p.file_name())
+            .name(index)
+            .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned()

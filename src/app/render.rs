@@ -97,8 +97,7 @@ impl App {
             self.trace(mark);
             if self.need_scan && !self.files.is_empty() {
                 self.need_scan = false;
-                self.workers
-                    .scan(self.files[0].clone(), self.selection.take());
+                self.workers.scan(self.files.path(0), self.selection.take());
             }
             if self.metrics.active {
                 self.timer(SAVED, 3100)

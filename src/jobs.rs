@@ -1,6 +1,6 @@
 //! Latest-request scheduling. No decoding, directory enumeration or sorting on the UI thread.
 use crate::{
-    album::{sort, sort_names, supported},
+    album::{Album, sort, sort_names, supported},
     codec::Decoder,
     pixels::{Failure, Frame, Goal, Result},
 };
@@ -26,8 +26,8 @@ pub enum Kind {
     Open,
     Tile,
     Copy,
-    Prefetch,
-    Thumb,
+    Prefetch(usize),
+    Thumb(usize),
 }
 #[derive(Clone)]
 pub struct Job {
@@ -38,9 +38,9 @@ pub struct Job {
     pub rotate: Option<Arc<Frame>>,
 }
 impl Job {
-    pub fn new(path: &Path, turns: u8, kind: Kind, goal: Goal) -> Self {
+    pub fn new(path: PathBuf, turns: u8, kind: Kind, goal: Goal) -> Self {
         Self {
-            path: path.to_path_buf(),
+            path,
             turns,
             kind,
             goal,
@@ -55,7 +55,7 @@ pub enum Answer {
         ticket: u64,
     },
     Album {
-        items: Vec<PathBuf>,
+        items: Album,
         start: usize,
         token: u64,
     },
@@ -248,9 +248,11 @@ impl Workers {
             .name("directory".into())
             .spawn(move || {
                 let from_directory = selection.is_none();
+                let mut parent = None;
                 let mut items = selection.unwrap_or_default();
                 let current = || id == token.load(Ordering::Acquire);
                 if from_directory
+                    && path.file_name().is_some()
                     && let Some(folder) = path.parent()
                     && let Ok(dir) = std::fs::read_dir(folder)
                 {
@@ -269,30 +271,14 @@ impl Workers {
                         return;
                     }
                     sort_names(&mut items);
-                    for item in &mut items {
-                        if !current() {
-                            return;
-                        }
-                        *item = folder.join(&*item);
-                    }
+                    parent = Some(folder.to_owned());
                 } else if !from_directory {
                     sort(&mut items);
                 }
                 if !current() {
                     return;
                 }
-                let start = items
-                    .iter()
-                    .position(|p| p == &path)
-                    .or_else(|| {
-                        items
-                            .iter()
-                            .position(|p| p.as_os_str().eq_ignore_ascii_case(path.as_os_str()))
-                    })
-                    .unwrap_or_else(|| {
-                        items.insert(0, path);
-                        0
-                    });
+                let (items, start) = Album::scanned(parent, items, path);
                 if current() {
                     dest.send(Answer::Album {
                         items,
@@ -303,7 +289,7 @@ impl Workers {
             });
         if spawned.is_err() {
             self.inbox.send(Answer::Album {
-                items: vec![fallback],
+                items: vec![fallback].into(),
                 start: 0,
                 token: id,
             });

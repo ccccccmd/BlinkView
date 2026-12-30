@@ -238,7 +238,7 @@ impl App {
         c.fill(r, PANEL);
         c.fill(Rect::new(r.x, r.y, 1, r.h), HAIR);
         let line = |off, hh| Rect::new(r.x + dp(16), r.y + off, r.w - dp(32), hh);
-        c.words(
+        c.caption(
             line(dp(6), dp(36)),
             if self.reading {
                 tr("长图导航", "Navigator")
@@ -259,7 +259,7 @@ impl App {
         if self.reading {
             let center = r.center().0;
             if r.h > dp(190) {
-                c.words(
+                c.caption(
                     Rect::new(center - dp(34), r.b() - dp(46), dp(68), dp(32)),
                     &format!("{:.0}%", v.progress() * 100.),
                     0x91e1c9,
@@ -268,7 +268,7 @@ impl App {
                     true,
                 );
             }
-            c.words(
+            c.caption(
                 Rect::new(r.x, r.b() - dp(73), r.w, dp(24)),
                 tr("拖动选框定位", "Drag to navigate"),
                 MUTED,
@@ -289,7 +289,9 @@ impl App {
                 false,
             );
             y += dp(34);
-            let kind = self.files[self.current]
+            let kind = self
+                .files
+                .name(self.current)
                 .extension()
                 .unwrap_or_default()
                 .to_string_lossy()

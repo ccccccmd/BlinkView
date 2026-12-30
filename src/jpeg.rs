@@ -35,6 +35,7 @@ struct Context<'a> {
     show: &'a dyn Fn(Frame),
     ptr: *const u8,
     strips: Option<Strips>,
+    capacity_rows: u32,
     size: Size,
     source: Size,
     orientation: Orient,
@@ -47,7 +48,7 @@ unsafe extern "C" fn receive(ctx: *mut c_void, y: u32, rows: u32) -> c_int {
     if (c.cancelled)() {
         return 2;
     }
-    if rows == 0 || rows > strips::ROWS || y >= c.size.h || rows > c.size.h - y {
+    if rows == 0 || rows > c.capacity_rows || y >= c.size.h || rows > c.size.h - y {
         return 1;
     }
     let len = rows as usize * c.size.w as usize * 4;
@@ -237,7 +238,7 @@ pub fn decode(
         .map(|dst| Strips::new(r.size(), dst, early, goal.is_thumb()))
         .transpose()?;
     let height = if strips.is_some() {
-        r.h.min(strips::ROWS)
+        r.h.min(strips::band_height(r.w, early))
     } else {
         r.h
     };
@@ -252,6 +253,7 @@ pub fn decode(
         show,
         ptr,
         strips,
+        capacity_rows: height,
         size: r.size(),
         source: full,
         orientation,
