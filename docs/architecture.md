@@ -14,21 +14,21 @@ BlinkView 用一个 Windows 原生窗口打开本地图片。首图不等目录�
 
 窗口线程持有选图、缩放和布局状态。工作线程解码后把任务编号和结果交回窗口。迟到的结果不能覆盖较新的选择。第一张图提交绘制后再整理相邻文件。JPEG、WebP 分别使用 libjpeg-turbo 和 libwebp，其他兼容格式交给系统。默认使用 GDI，也可以切换到 Direct2D。
 
-[PNG detection](../src/header.rs) uses the file signature. Up to 8 KiB, the WIC stream can borrow the header reader's bytes for the duration of the decode. Larger files use a file stream. If direct PNG initialization fails, fall back to normal WIC discovery.
+[PNG detection](../src/header.rs) uses the file signature. The header reader uses 8 KiB. For PNGs up to 128 KiB, WIC can borrow the complete file during decoding. Larger files use a file stream. If direct PNG initialization fails, fall back to normal WIC discovery.
 
-按文件签名识别 PNG。文件不超过 8 KiB 时，WIC 在解码期间复用已读取的字节，较大的文件使用文件流。直接初始化 PNG 解码器失败时，交由 WIC 自动选择。
+按文件签名识别 PNG。文件头读取缓冲为 8 KiB。PNG 不超过 128 KiB 时，WIC 在解码期间直接复用文件内容，较大的文件使用文件流。直接初始化 PNG 解码器失败时，交由 WIC 自动选择。
 
-[Wheel input](../src/app/input.rs) requests missing detail on the first step. When requests arrive less than 80 ms apart, defer the next decode by 36 ms for zoom or 24 ms for reading. Keep a pending tile when it already covers the viewport. Releasing the drag or losing capture requests the final region. Skip invalidation if a pan stops at an edge.
+[Wheel input](../src/app/input.rs) applies each zoom at its cursor position. One posted message requests missing detail for the last queued view. The first request runs immediately. For motion less than 80 ms apart, the next request uses a 12 ms timer. Keep a pending tile when it already covers the viewport. Releasing the drag or losing capture requests the final region. Skip invalidation if a pan stops at an edge.
 
-滚轮首次需要补细节时立即解码，间隔小于 80 ms 的连续请求会合并，缩放等待 36 ms，阅读等待 24 ms。已有请求覆盖当前视口时继续使用它。松开鼠标或失去捕获后立即请求最终区域，拖到边界后位置不变就不重绘。
+缩放时按顺序应用每次滚轮输入的鼠标位置，合并已排队的解码请求。首次需要补细节时立即发起解码，间隔小于 80 ms 的连续请求使用 12 ms 定时器。已有请求覆盖当前视口时继续使用它。松开鼠标或失去捕获后立即请求最终区域，拖到边界后位置不变就不重绘。
 
 On entering fit width, GDI can draw the navigation panel while the worker decodes the first tile. [First-page decoding](../src/codec.rs) keeps the full scaler grid for an upright PNG but copies only the visible rows and about a quarter page below them. Later tiles retain the usual half-page margin. A shorter first tile can require the next decode sooner.
 
 进入适宽模式时，GDI 可以在首屏解码期间绘制导航栏。对方向正常、符合尺寸限制的长 PNG，保持原有缩放比例，只复制可见区域和下方约四分之一屏，后续区域按原策略预留约半屏。首次向下滚动时可能更早请求下一段。
 
-[Horizontal scaling](../src/raster/horizontal.rs) uses SSE2 on x64 without an extra row buffer. The scalar tail and the four-pixel path use the same weights and rounding. Only known opaque WIC formats skip checkerboard compositing.
+[Horizontal scaling](../src/raster/plan.rs) precomputes four-pixel groups when AVX2 is available and each group fits into eight consecutive source pixels. The [SSE2 path](../src/raster/horizontal.rs) and scalar tail use the same weights and rounding. Only known opaque WIC formats skip checkerboard compositing.
 
-x64 下横向缩放用 SSE2 一次计算四个像素，尾部逐像素处理，两条路径使用相同的权重和取整方式，不增加行缓冲。只有确认不带透明度的 WIC 格式才跳过棋盘背景合成。
+支持 AVX2 时，横向缩放预先计算每组四个输出像素在相邻八个源像素中的位置。其余情况使用 SSE2 或逐像素计算。各条路径的权重和取整方式相同。只有确认不带透明度的 WIC 格式才跳过棋盘背景合成。
 
 ## Preview and navigation · 预览与翻图
 
@@ -36,9 +36,9 @@ When a progressive JPEG starts with an interleaved DC-only scan, the [virtual bl
 
 渐进式 JPEG 首次扫描覆盖全部分量且只含直流系数时，第一分量的每个块先保存一个系数，另留少量工作行。其余分量直接使用系统零页。后续扫描按需逐行展开第一分量。只有最后一次按顺序输出且关闭块平滑时，才归还已经读过的前缀。第一分量的阈值是 2 MiB，其他分量每有一个方向的采样数减半，阈值也减半。4:2:0 的色度分量读完 512 KiB 即可释放该段内存。其他扫描布局沿用 libjpeg-turbo 默认内存管理。
 
-A folder scan stores one parent path and sorted names. For 256 or more names, the album keeps a single UTF-8 buffer with byte offsets when all names allow lossless conversion. Otherwise it retains the original Windows strings. An explicit selection keeps full paths from every folder. Both caches use positions in the current album. Opening another album invalidates pending work and clears the caches. Prefetch waits until sorting finishes.
+A folder scan stores one parent path and sorted names. A shared prefix is compared once, keeping numeric runs intact. For 256 or more names, the album keeps a single UTF-8 buffer with byte offsets when all names allow lossless conversion. Otherwise it retains the original Windows strings. An explicit selection keeps full paths from every folder. Both caches use positions in the current album. Opening another album invalidates pending work and clears the caches. Prefetch waits until sorting finishes.
 
-单目录只存一份父路径和排好序的文件名。文件名达到 256 个时，用一段 UTF-8 文本和偏移量保存。只要有一个文件名无法无损转换，就保留所有原始系统字符串。跨目录多选保留完整路径。两类缓存以当前列表的序号为键。切换列表时取消旧任务并清空缓存，排序完成后才允许预取。
+单目录只存一份父路径和排好序的文件名。排序时跳过相同的前缀，保留完整的连续数字。文件名达到 256 个时，用一段 UTF-8 文本和偏移量保存。只要有一个文件名无法无损转换，就保留所有原始系统字符串。跨目录多选保留完整路径。两类缓存以当前列表的序号为键。切换列表时取消旧任务并清空缓存，排序完成后才允许预取。
 
 ## Memory · 内存
 
@@ -46,9 +46,13 @@ A folder scan stores one parent path and sorted names. For 256 or more names, th
 
 未命中缓存时，先为即将移入缓存的未旋转图片腾出空间，再解码目标图。中途取消时，较远的旧图可能需要重新解码。最多 16 张相邻图片和上一次阅读区域共用 16 MiB，缩略图另有 4 MiB，其中为 GDI 胶片格预留 256 KiB，最多 24 格。位图编号和目标尺寸同时匹配才复用。关闭胶片条、切换相册、改变 DPI 或空闲回收都会清空胶片格。这个预算只覆盖可淘汰的像素缓存。当前帧、正在显示的局部区域、解码缓冲和图形资源另算。渐进式 JPEG 的系数缓冲会抬高峰值。
 
-[Fitted frames](../src/pixels.rs) can store three bytes per pixel with each row aligned to four bytes. The JPEG strip reducer writes BGR after interpolation. Opaque scaled WebP and scaled WIC sources that already return 24-bit BGR can use the same storage. GDI draws it directly at native size. Zooming expands at most one extra source row at a time. Direct2D uploads up to 32 converted rows at a time. Transparent images, detail tiles and clipboard decodes keep their BGRA representation.
+[Fitted frames](../src/pixels.rs) can store three bytes per pixel with each row aligned to four bytes. The JPEG strip reducer writes BGR after interpolation. Opaque scaled WebP and WIC photos that already return 24-bit BGR can use the same storage. GDI draws it directly at native size. Zooming expands at most one extra source row at a time. Direct2D uploads up to 32 converted rows at a time. Scaled opaque WIC tiles and JPEG crops can use BGR as well. Transparent images and clipboard decodes keep BGRA.
 
-部分适窗画面每个像素只存三个颜色字节，每行补齐到四字节的倍数。分段缩放的 JPEG 在插值后保存 BGR，不透明的缩小版 WebP 和已经输出 24 位 BGR 的部分系统解码结果也可复用这种布局。等尺寸时 GDI 直接绘制，局部放大最多额外展开一行，Direct2D 每次最多转换并上传 32 行。透明图、局部细节和复制原图仍用 BGRA。
+部分适窗画面每个像素只存三个颜色字节，每行补齐到四字节的倍数。分段缩放的 JPEG 在插值后保存 BGR，不透明的缩小版 WebP 和已经输出 24 位 BGR 的部分系统解码结果也可复用这种布局。等尺寸时 GDI 直接绘制，局部放大最多额外展开一行，Direct2D 每次最多转换并上传 32 行。缩放后的不透明 WIC 图块和 JPEG 局部区域也可以用 BGR。透明图和复制原图仍用 BGRA。
+
+[Direct JPEG opens](../src/pixels/rows.rs) may retain the scaled decoder grid for one 1.2× zoom step. This requires an upright image, a grid of at most 4096 pixels on each side, SSSE3 and BMI2. [Lossless row encoding](../src/pixels/rows/delta.rs) works on the opaque scaled pixels. It does not modify the source file. The fitted buffer pays for the encoded rows and index. If a row would exceed the budget, the decoder replays previous rows into that same allocation and continues fitting the rest of the image. Navigation, prefetch and thumbnails skip this encoding. With a progressive image, it applies only to the final pass.
+
+直接打开方向正常的 JPEG 时，程序会尝试保留足够放大一格的解码结果。缩小后的网格每边最多 4096 像素，处理器需支持 SSSE3 和 BMI2。逐行无损编码只处理已解码的不透明像素，原文件保持不变。编码结果和索引共用适窗图预算。某一行超出预算时，程序在原缓冲区内还原已读的行，接着完成适窗缩放。翻图、预取和缩略图跳过这一步。渐进式 JPEG 只在最后一遍解码时尝试保留网格。
 
 ## Local preferences · 本地设置
 

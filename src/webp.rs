@@ -69,7 +69,7 @@ fn decode_bytes(
         let raw = orient.inverse().area(requested, src);
         let (crop, dst) = aligned(raw, orient.size(desired), goal);
         let packed = config.input.has_alpha == 0
-            && matches!(goal, Goal::Fit(_) | Goal::Warm(_))
+            && matches!(goal, Goal::Open(_) | Goal::Fit(_) | Goal::Warm(_))
             && dst != crop.size();
         let mut out = if packed {
             Bitmap::bgr(dst)?

@@ -74,6 +74,7 @@ impl App {
         if self.changed {
             self.metrics.next()
         }
+        self.zoom_queued = false;
         self.stop(REFINE);
         self.stop(IDLE);
         self.stop(TRIM);
@@ -99,7 +100,12 @@ impl App {
             self.cache.make_room(frame);
         }
         self.timer(LOAD_HINT, 180);
-        let goal = Goal::Fit(self.layout.port.size());
+        let port = self.layout.port.size();
+        let goal = if self.displayed.is_none() && turns == 0 {
+            Goal::Open(port)
+        } else {
+            Goal::Fit(port)
+        };
         let mut job = Job::new(self.files.path(index), turns, Kind::Open, goal);
         if index == self.current && turns == (self.turns + 1) % 4 {
             // Reuse an immutable fit buffer. The worker creates the new orientation

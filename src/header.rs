@@ -22,8 +22,8 @@ pub struct Header {
 
 const PROBE_BYTES: usize = 8192;
 
-// Keep a small file in the space already budgeted for the header reader.
-// A WIC stream can borrow those bytes without opening the path a second time.
+// Avoid opening small PNG files twice. A WIC stream borrows the bytes
+// only until the worker has copied the requested pixels.
 pub fn inspect(src: &mut File) -> io::Result<(Header, Vec<u8>)> {
     let bytes = src.metadata()?.len();
     if !(8..=1024 * 1024 * 1024).contains(&bytes) {
@@ -32,10 +32,17 @@ pub fn inspect(src: &mut File) -> io::Result<(Header, Vec<u8>)> {
     if bytes <= PROBE_BYTES as u64 {
         let mut data = vec![0; bytes as usize];
         src.read_exact(&mut data)?;
+        return Ok((probe(io::Cursor::new(&data), bytes)?, data));
+    }
+    let mut reader = BufReader::with_capacity(PROBE_BYTES, src);
+    let small_png = bytes <= 128 * 1024
+        && std::io::BufRead::fill_buf(&mut reader)?.starts_with(b"\x89PNG\r\n\x1a\n");
+    if small_png {
+        let mut data = vec![0; bytes as usize];
+        reader.read_exact(&mut data)?;
         let header = probe(io::Cursor::new(&data), bytes)?;
         return Ok((header, data));
     }
-    let reader = BufReader::with_capacity(PROBE_BYTES, src);
     Ok((probe(reader, bytes)?, Vec::new()))
 }
 

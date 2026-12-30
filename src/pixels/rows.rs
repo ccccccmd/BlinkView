@@ -1,0 +1,207 @@
+//! Keep the scaled JPEG grid if it fits in the original fitted buffer budget.
+//! Each row can be restored separately for clipping, zooming and GPU upload.
+use super::{Bitmap, Failure, Ordering, Result, SEQ};
+use crate::{geometry::Size, raster::Reducer};
+mod delta;
+
+pub(super) struct RowIndex {
+    offsets: Vec<u32>,
+    fit: Size,
+}
+pub(crate) struct Candidate {
+    bitmap: Bitmap,
+    cursor: usize,
+    limit: usize,
+    // Largest gap between the amount a forward resampler could have
+    // written so far and the number of bytes we have encoded.
+    gap: usize,
+}
+impl Candidate {
+    pub(crate) fn new(input: Size, fit: Size) -> Option<Self> {
+        if input.w > 4096
+            || input.h > 4096
+            || input.w < fit.w
+            || input.h < fit.h
+            || input.w * 5 < fit.w * 6
+            || input.h * 5 < fit.h * 6
+            || input.pixels() > fit.pixels() * 2
+            || !delta::available()
+        {
+            return None;
+        }
+        let budget = (fit.w as usize * 3).next_multiple_of(4) * fit.h as usize;
+        // Leave room for the row index and the bounded GDI scanline scratch.
+        let limit = budget.checked_sub(4 * input.h as usize + 56 * 1024)?;
+        if limit < input.pixels() as usize {
+            return None;
+        }
+        let mut offsets = Vec::new();
+        offsets.try_reserve_exact(input.h as usize).ok()?;
+        let mut pixels = Vec::new();
+        pixels.try_reserve_exact(budget).ok()?;
+        let bitmap = Bitmap {
+            id: SEQ.fetch_add(1, Ordering::Relaxed),
+            size: input,
+            pixels,
+            packed: true,
+            rows: Some(Box::new(RowIndex { offsets, fit })),
+        };
+        Some(Self {
+            bitmap,
+            cursor: 0,
+            limit,
+            gap: 0,
+        })
+    }
+    pub(crate) fn received(&self) -> usize {
+        self.bitmap.rows.as_ref().unwrap().offsets.len()
+    }
+    pub(crate) fn push(&mut self, row: &[[u8; 4]]) -> bool {
+        let b = &mut self.bitmap;
+        let index = b.rows.as_mut().unwrap();
+        if row.len() != b.size.w as usize || index.offsets.len() >= b.size.h as usize {
+            return false;
+        }
+        let bound = (self.cursor + 4 * row.len() + 32).min(self.limit);
+        b.pixels.resize(bound, 0);
+        // SAFETY: construction required SSSE3 and BMI2.
+        let Some(bytes) = (unsafe { delta::encode(row, &mut b.pixels[self.cursor..]) }) else {
+            return false;
+        };
+        let n = index.offsets.len() + 1;
+        let stride = (index.fit.w as usize * 3).next_multiple_of(4);
+        let budget = stride * index.fit.h as usize;
+        // The first n-1 input rows can complete at most ceil((n-1)*h/H)
+        // output rows. Reserve enough room to replay the entire prefix
+        // in place, even when a smooth sky precedes a noisy foreground.
+        let written = ((n - 1) * index.fit.h as usize).div_ceil(b.size.h as usize) * stride;
+        let gap = self.gap.max(written.saturating_sub(self.cursor));
+        let end = self.cursor + bytes + 8;
+        // Once even verbatim BGRA would fit in the remaining room, no
+        // future row can require a fallback. This matters for the last
+        // few rows, where rounding can consume the entire replay margin.
+        let remaining = (b.size.h as usize - n) * row.len() * 4;
+        let guaranteed = end + remaining + 26 <= self.limit;
+        let too_dense = n >= 32 && (self.cursor + bytes) * b.size.h as usize > self.limit * (n + 8);
+        if end > self.limit || (!guaranteed && (end + gap > budget || too_dense)) {
+            return false;
+        }
+        self.gap = gap;
+        index.offsets.push(self.cursor as u32);
+        self.cursor += bytes;
+        true
+    }
+    pub(crate) fn fallback(self) -> Result<Reducer> {
+        let mut b = self.bitmap;
+        let input = b.size;
+        let index = b.rows.take().unwrap();
+        b.size = index.fit;
+        // Keep the original allocation. A rejected row is still in the
+        // caller's strip, so only the accepted prefix needs to be moved.
+        let budget = b.stride() * b.size.h as usize;
+        if self.gap + self.cursor + 8 > budget {
+            return Err(Failure::Invalid);
+        }
+        b.pixels.resize(budget, 0);
+        b.pixels.copy_within(..self.cursor + 8, self.gap);
+        let mut r = Reducer::with_output(input, b);
+        let mut row = vec![[0; 4]; input.w as usize];
+        for (y, &offset) in index.offsets.iter().enumerate() {
+            // SAFETY: construction required SSSE3 and BMI2 and the row
+            // index only describes complete, internally encoded blocks.
+            unsafe { delta::decode(r.unread(self.gap + offset as usize)?, &mut row) }
+            if !r.push(y as u32, row.as_flattened()) {
+                return Err(Failure::Invalid);
+            }
+        }
+        Ok(r)
+    }
+    pub(crate) fn finish(mut self) -> Result<Bitmap> {
+        let index = self.bitmap.rows.as_ref().unwrap();
+        if index.offsets.len() != self.bitmap.size.h as usize {
+            return Err(Failure::Invalid);
+        }
+        self.bitmap.pixels.truncate(self.cursor + 8);
+        self.bitmap.pixels.shrink_to_fit();
+        Ok(self.bitmap)
+    }
+}
+impl Bitmap {
+    pub fn encoded(&self) -> bool {
+        self.rows.is_some()
+    }
+    pub fn cost(&self) -> usize {
+        self.pixels.capacity()
+            + self
+                .rows
+                .as_ref()
+                .map_or(0, |d| d.offsets.capacity() * 4 + size_of::<RowIndex>())
+    }
+    pub(super) fn restore(&self, y: usize, out: &mut [[u8; 4]]) {
+        let at = self.rows.as_ref().unwrap().offsets[y] as usize;
+        // SAFETY: only Candidate creates an index, after checking both CPU features.
+        unsafe { delta::decode(&self.pixels[at..], out) }
+    }
+    pub(crate) fn fitted(&self) -> Result<Bitmap> {
+        let index = self.rows.as_ref().unwrap();
+        let mut r = Reducer::new(self.size, index.fit)?;
+        let mut row = vec![[0; 4]; self.size.w as usize];
+        for y in 0..index.offsets.len() {
+            self.restore(y, &mut row);
+            if !r.push(y as u32, row.as_flattened()) {
+                return Err(Failure::Invalid);
+            }
+        }
+        r.finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bounded_grid_handles_tails_incomplete_rows_and_mixed_entropy() {
+        if !delta::available() {
+            return;
+        }
+        let input = Size::new(1001, 600);
+        let fit = Size::new(757, 454);
+        let mut grid = Candidate::new(input, fit).unwrap();
+        assert!(!grid.push(&[[0; 4]; 3]));
+        assert!(grid.finish().is_err());
+        let smooth = vec![[51, 29, 30, 255]; input.w as usize];
+        let noisy: Vec<_> = (0..input.w)
+            .map(|i| {
+                let v = i.wrapping_mul(0x9e3779b9).to_be_bytes();
+                [v[0], v[1], v[2], 255]
+            })
+            .collect();
+        let mut grid = Candidate::new(input, fit).unwrap();
+        for _ in 0..input.h {
+            assert!(grid.push(&smooth));
+        }
+        let decoded = grid.finish().unwrap();
+        let mut row = vec![[0; 4]; input.w as usize];
+        decoded.expand_row((input.h - 1) as usize, &mut row);
+        assert_eq!(row, smooth);
+
+        for split in [0, 100, 220] {
+            let mut grid = Candidate::new(input, fit).unwrap();
+            let ptr = grid.bitmap.pixels.as_ptr();
+            let mut reference = Reducer::new(input, fit).unwrap();
+            let source = |y| if y < split { &smooth } else { &noisy };
+            for y in 0..input.h {
+                assert!(reference.push(y, source(y).as_flattened()));
+            }
+            let failed = (0..input.h).find(|&y| !grid.push(source(y))).unwrap();
+            assert!(failed >= split);
+            let mut reduced = grid.fallback().unwrap();
+            for y in failed..input.h {
+                assert!(reduced.push(y, source(y).as_flattened()));
+            }
+            let result = reduced.finish().unwrap();
+            assert_eq!(ptr, result.pixels.as_ptr());
+            assert!(result.bgra() == reference.finish().unwrap().bgra());
+        }
+    }
+}

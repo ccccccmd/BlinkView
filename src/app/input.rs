@@ -91,7 +91,7 @@ impl App {
                 self.stop(REFINE);
                 self.refine();
             } else {
-                self.timer(REFINE, if self.reading { 24 } else { 36 });
+                self.timer(REFINE, 12);
             }
         }
         self.timer(TRIM, CACHE_IDLE_MS);
@@ -101,10 +101,34 @@ impl App {
             self.redraw_view()
         }
     }
-    pub fn zoom(&mut self, factor: f64, anchor: (i32, i32)) {
+    pub fn flush_zoom(&mut self) {
+        if std::mem::take(&mut self.zoom_queued) {
+            self.finish_zoom();
+        }
+    }
+    fn finish_zoom(&mut self) {
+        self.animate_view(Motion::Continuous);
+        // Record reuse only after the new viewport has been painted.
+        if self.metrics.active
+            && self.pending.is_none()
+            && self.mark.is_none()
+            && self.view.is_some_and(|v| {
+                self.displayed
+                    .as_ref()
+                    .is_some_and(|f| !f.partial && f.covers(v.visible(), v.scale))
+            })
+        {
+            self.mark = Some("detail");
+        }
+    }
+    fn zoom(&mut self, factor: f64, anchor: (i32, i32)) {
         if let Some(v) = &mut self.view {
+            if self.mark == Some("detail") {
+                self.mark = None;
+            }
             v.zoom(factor, anchor);
-            self.animate_view(Motion::Continuous)
+            self.zoom_queued = false;
+            self.finish_zoom()
         }
     }
     pub fn set_zoom(&mut self, scale: f64) {
@@ -114,6 +138,7 @@ impl App {
         if self.view.is_none() {
             return;
         }
+        self.zoom_queued = false;
         self.wheel_remainder = 0;
         self.reading = mode == Mode::Width;
         self.navigation = true;
@@ -166,14 +191,25 @@ impl App {
             if steps != 0 {
                 self.navigate(-steps);
             }
-        } else if let Some(v) = self.view {
+        } else if let Some(v) = &mut self.view {
             let factor = 1.2f64.powf((delta as f64 / 120.).clamp(-8., 8.));
             let anchor = if self.layout.port.has(x, y) {
                 (x, y)
             } else {
                 v.port.center()
             };
-            self.zoom(v.scale * factor, anchor)
+            // Preserve every cursor anchor, but issue only one decode for
+            // wheel events already waiting in the window's message queue.
+            v.zoom(v.scale * factor, anchor);
+            if self.mark == Some("detail") {
+                self.mark = None;
+            }
+            if !self.zoom_queued {
+                self.zoom_queued = true;
+                if unsafe { PostMessageW(self.hwnd, FLUSH_ZOOM, 0, 0) } == 0 {
+                    self.flush_zoom();
+                }
+            }
         }
     }
     pub fn double_click(&mut self, x: i32, y: i32) {

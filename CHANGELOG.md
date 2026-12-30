@@ -1,5 +1,16 @@
 # Changelog · 更新记录
 
+## 1.1.4
+
+- Opening a large JPEG can keep enough detail for one wheel step in the existing fit budget. If the scaled pixels don't fit, the decoder reuses that allocation for the fitted image. Browsing still favors ready-to-draw frames.
+- File sorting skips the shared part of camera filenames without splitting numbers. Native-size opaque BGR photos can go straight into the browsing cache.
+- Wheel events already in the queue share a decode request and retain their individual cursor positions. The software renderer plans adjacent samples once and uses AVX2 where supported.
+- Zoomed JPEG regions can be reduced as they decode. Opaque Windows-decoded BGR regions and the first page of a tall PNG use three color bytes per pixel when scaled. Small PNGs can reuse the open file's bytes.
+
+直接打开大幅 JPEG 时，程序会在原有适窗内存预算内，尽量留住滚轮放大一格需要的细节。空间不足时，解码器复用同一块内存生成适窗图。翻图缓存仍保留能直接绘制的画面。
+
+同目录排序时跳过文件名的相同前缀，并保留完整的数字。原尺寸的不透明 BGR 照片可以直接存入翻图缓存。连续滚动时，程序按顺序处理每次滚动的鼠标位置，合并队列里重复的解码请求。支持 AVX2 的电脑会批量读取缩放所需的相邻像素。JPEG 局部放大可以边解码边缩放。不透明的 BGR 图片缩放区域和长 PNG 适宽首屏可以每像素只存三个颜色字节。小 PNG 可以直接复用第一次打开文件时读到的数据。
+
 ## 1.1.3
 
 - BlinkView recognizes PNG files by their signature and opens them with the Windows PNG decoder. If that fails, Windows can still select another decoder.

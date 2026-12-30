@@ -1,7 +1,7 @@
 //! The C side writes one bounded strip at a time. No source row survives the
 //! callback. Preview and thumbnail sampling keep the existing half-pixel grid.
 use crate::geometry::Size;
-use crate::pixels::{Bitmap, Failure, Result};
+use crate::pixels::{Bitmap, Candidate, Failure, Goal, Result};
 use crate::raster::Reducer;
 
 // A sequential JPEG needs only a few rows to amortize the FFI call.
@@ -71,53 +71,92 @@ impl Sample {
 
 pub(super) struct Strips {
     input: Size,
-    sample: Option<Sample>,
-    fit: Option<Reducer>,
     target: Size,
+    preserve: bool,
+    mode: Mode,
+}
+
+enum Mode {
+    Sample(Sample),
+    Grid(Candidate),
+    Fit(Reducer),
+    AwaitFinal,
 }
 
 impl Strips {
-    pub(super) fn new(input: Size, dst: Size, preview: bool, thumbnail: bool) -> Result<Self> {
-        let sample = if thumbnail {
-            Some(Sample::new(input, dst)?)
+    pub(super) fn new(input: Size, dst: Size, preview: bool, goal: Goal) -> Result<Self> {
+        let preserve = matches!(goal, Goal::Open(_));
+        let mode = if goal.is_thumb() {
+            Mode::Sample(Sample::new(input, dst)?)
         } else if preview {
-            Some(Sample::new(input, input.fit(Size::new(900, 600)))?)
+            Mode::Sample(Sample::new(input, input.fit(Size::new(900, 600)))?)
         } else {
-            None
-        };
-        let fit = if thumbnail || preview {
-            None
-        } else {
-            Some(Reducer::new(input, dst)?)
+            Self::surface(input, dst, preserve)?
         };
         Ok(Self {
             input,
-            sample,
-            fit,
             target: dst,
+            preserve,
+            mode,
         })
     }
 
+    fn surface(input: Size, dst: Size, preserve: bool) -> Result<Mode> {
+        if preserve && let Some(grid) = Candidate::new(input, dst) {
+            return Ok(Mode::Grid(grid));
+        }
+        Ok(Mode::Fit(Reducer::new(input, dst)?))
+    }
     pub(super) fn push(&mut self, y: u32, data: &[u8]) -> bool {
-        if let Some(sample) = self.sample.as_mut() {
-            sample.push(self.input, y, data)
-        } else {
-            // Do not reserve or clear the fitted surface before the preview.
-            if self.fit.is_none() && y == 0 {
-                self.fit = Reducer::new(self.input, self.target).ok();
+        if matches!(self.mode, Mode::AwaitFinal) && y == 0 {
+            let Ok(mode) = Self::surface(self.input, self.target, self.preserve) else {
+                return false;
+            };
+            self.mode = mode;
+        }
+        match &mut self.mode {
+            Mode::Sample(sample) => sample.push(self.input, y, data),
+            Mode::Fit(fit) => fit.push(y, data),
+            Mode::AwaitFinal => false,
+            Mode::Grid(grid) => {
+                let stride = self.input.w as usize * 4;
+                if grid.received() != y as usize || !data.len().is_multiple_of(stride) {
+                    return false;
+                }
+                for (n, row) in data.chunks_exact(stride).enumerate() {
+                    if !grid.push(row.as_chunks::<4>().0) {
+                        let Mode::Grid(grid) = std::mem::replace(&mut self.mode, Mode::AwaitFinal)
+                        else {
+                            return false;
+                        };
+                        let Ok(mut fit) = grid.fallback() else {
+                            return false;
+                        };
+                        if !fit.push(y + n as u32, &data[n * stride..]) {
+                            return false;
+                        }
+                        self.mode = Mode::Fit(fit);
+                        break;
+                    }
+                }
+                true
             }
-            self.fit.as_mut().is_some_and(|r| r.push(y, data))
         }
     }
 
     pub(super) fn preview(&mut self) -> Result<Bitmap> {
-        self.sample.take().ok_or(Failure::Invalid)?.finish()
+        match std::mem::replace(&mut self.mode, Mode::AwaitFinal) {
+            Mode::Sample(sample) => sample.finish(),
+            _ => Err(Failure::Invalid),
+        }
     }
 
     pub(super) fn finish(self) -> Result<Bitmap> {
-        match self.fit {
-            Some(fit) => fit.finish(),
-            None => self.sample.ok_or(Failure::Invalid)?.finish(),
+        match self.mode {
+            Mode::Grid(grid) => grid.finish(),
+            Mode::Sample(sample) => sample.finish(),
+            Mode::Fit(fit) => fit.finish(),
+            Mode::AwaitFinal => Err(Failure::Invalid),
         }
     }
 }
@@ -129,12 +168,12 @@ mod tests {
     fn final_buffer_is_deferred_until_the_first_final_row() {
         let input = Size::new(64, 16);
         let target = Size::new(32, 8);
-        let mut s = Strips::new(input, target, true, false).unwrap();
+        let mut s = Strips::new(input, target, true, Goal::Open(target)).unwrap();
         let pixels = vec![255; (input.pixels() * 4) as usize];
         assert!(s.push(0, &pixels));
-        assert!(s.fit.is_none());
+        assert!(matches!(s.mode, Mode::Sample(_)));
         assert_eq!(s.preview().unwrap().size, input);
-        assert!(s.fit.is_none());
+        assert!(matches!(s.mode, Mode::AwaitFinal));
         assert!(s.push(0, &pixels));
         assert_eq!(s.finish().unwrap().size, target);
     }
@@ -144,7 +183,7 @@ mod tests {
         let target = Size::new(117, 132);
         let src: Vec<_> = (0..input.pixels() * 4).map(|i| (i % 251) as u8).collect();
         let expected = Bitmap::preview(&src, input, target).unwrap();
-        let mut strips = Strips::new(input, target, false, true).unwrap();
+        let mut strips = Strips::new(input, target, false, Goal::Thumb(target)).unwrap();
         for (i, band) in src.chunks((input.w * ROWS * 4) as usize).enumerate() {
             assert!(strips.push(i as u32 * ROWS, band));
         }

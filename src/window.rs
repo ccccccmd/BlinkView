@@ -258,6 +258,10 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 app(|s| s.on_timer(wp));
                 return 0;
             }
+            app::FLUSH_ZOOM => {
+                app(App::flush_zoom);
+                return 0;
+            }
             app::SHELL => {
                 external(hwnd, wp);
                 return 0;
@@ -286,7 +290,7 @@ pub fn run(files: Vec<PathBuf>, start: i64, language: Option<crate::preferences:
             .max(270);
         if let Some(path) = files.first() {
             let port = Size::new(width as u32, (height - Layout::header(dpi)).max(1) as u32);
-            workers.focus(Job::new(path.clone(), 0, Kind::Open, Goal::Fit(port)));
+            workers.focus(Job::new(path.clone(), 0, Kind::Open, Goal::Open(port)));
         }
         // Let the first decoder run while we read the small preferences file.
         let prefs = crate::preferences::Preferences::load();

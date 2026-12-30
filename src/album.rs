@@ -20,9 +20,9 @@ impl Entries {
     // Keep the original OS strings if even one name is not valid UTF-8.
     // Offsets always come from complete strings, never from a byte scan.
     fn compact(items: &[PathBuf]) -> Option<Self> {
-        let bytes = items
-            .iter()
-            .try_fold(0usize, |sum, p| sum.checked_add(p.to_str()?.len()))?;
+        let bytes = items.iter().try_fold(0usize, |sum, p| {
+            sum.checked_add(p.as_os_str().as_encoded_bytes().len())
+        })?;
         let mut text = String::with_capacity(bytes);
         let mut ends = Vec::with_capacity(items.len() + 1);
         ends.push(0);
@@ -128,15 +128,26 @@ impl Album {
 }
 
 pub fn supported(path: &Path) -> bool {
-    let Some(e) = path.extension().and_then(OsStr::to_str) else {
+    path.file_name().is_some_and(supported_name)
+}
+
+// Directory enumeration already returned a bare file name. The extension
+// is ASCII, so even unpaired UTF-16 elsewhere in the name is harmless.
+pub(crate) fn supported_name(name: &OsStr) -> bool {
+    let bytes = name.as_encoded_bytes();
+    let Some(dot) = bytes.iter().rposition(|&b| b == b'.') else {
         return false;
     };
+    if dot == 0 {
+        return false;
+    }
+    let e = &bytes[dot + 1..];
     [
         "jpg", "jpeg", "jpe", "jfif", "png", "webp", "bmp", "dib", "gif", "tif", "tiff", "ico",
         "heic", "heif", "avif", "jxr",
     ]
     .iter()
-    .any(|x| e.eq_ignore_ascii_case(x))
+    .any(|x| e.eq_ignore_ascii_case(x.as_bytes()))
 }
 
 fn natural(a: &[u8], b: &[u8]) -> Cmp {
@@ -178,12 +189,34 @@ fn natural(a: &[u8], b: &[u8]) -> Cmp {
 // Directory entries already carry bare names. Sorting these directly avoids
 // splitting a full path on every comparison in a large folder.
 pub fn sort_names(items: &mut [PathBuf]) {
+    let skip = common_prefix(items);
     items.sort_unstable_by(|a, b| {
         natural(
-            a.as_os_str().as_encoded_bytes(),
-            b.as_os_str().as_encoded_bytes(),
+            &a.as_os_str().as_encoded_bytes()[skip..],
+            &b.as_os_str().as_encoded_bytes()[skip..],
         )
     })
+}
+
+// A camera roll often repeats the same long prefix. Skip exactly equal
+// bytes once per folder, without splitting a numeric run such as 09 / 010.
+fn common_prefix(items: &[PathBuf]) -> usize {
+    let Some((first, rest)) = items.split_first() else {
+        return 0;
+    };
+    let mut prefix = first.as_os_str().as_encoded_bytes();
+    for name in rest {
+        let other = name.as_os_str().as_encoded_bytes();
+        let n = prefix.iter().zip(other).take_while(|(x, y)| x == y).count();
+        if n == 0 {
+            return 0;
+        }
+        prefix = &prefix[..n];
+    }
+    while prefix.last().is_some_and(u8::is_ascii_digit) {
+        prefix = &prefix[..prefix.len() - 1];
+    }
+    prefix.len()
 }
 
 pub fn sort(items: &mut [PathBuf]) {
@@ -253,6 +286,40 @@ mod tests {
         assert_eq!(i, 256);
         assert_eq!(album.name(i), name);
         assert_eq!(album.path(i), path);
+    }
+    #[test]
+    fn directory_filters_and_shared_prefix_preserve_native_names() {
+        for name in [
+            "a.png",
+            ".jpg",
+            ".a.JPG",
+            "图 001.TiFf",
+            "x.jpg.x",
+            "x.",
+            "IMG1234.avif",
+            "img.jfif",
+        ] {
+            let path = Path::new(name);
+            let expected = path.extension().is_some_and(|e| {
+                ["png", "jpg", "tiff", "avif", "jfif"]
+                    .iter()
+                    .any(|ext| e.eq_ignore_ascii_case(OsStr::new(ext)))
+            });
+            assert_eq!(supported(path), expected);
+        }
+        for head in ["", "旅行📷", "IMG_2026_", "IMG_000", "IMG_12"] {
+            let mut files: Vec<_> = [
+                "1.jpg", "01.jpg", "1.JPG", "1", "1a.jpg", "120.png", "12.png", "00.png", "10",
+                "02", "a.jpg", "1.jpg",
+            ]
+            .iter()
+            .map(|s| PathBuf::from(format!("{head}{s}")))
+            .collect();
+            let mut expected = files.clone();
+            sort(&mut expected);
+            sort_names(&mut files);
+            assert_eq!(files, expected);
+        }
     }
     #[test]
     fn order() {

@@ -21,6 +21,7 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::*,
 };
 
+pub const FLUSH_ZOOM: u32 = WM_APP + 3;
 pub const SHELL: u32 = WM_APP + 2;
 pub const OPEN: usize = 1;
 pub const FULL: usize = 2;
@@ -92,6 +93,7 @@ pub struct App {
     selection: Option<Vec<PathBuf>>,
     queued: i32,
     wanted_turns: u8,
+    zoom_queued: bool,
     last_motion: Option<std::time::Instant>,
     last_tile: Option<(crate::geometry::Area, u32)>,
     metrics: Metrics,
@@ -174,6 +176,7 @@ impl App {
             failed_gpu: false,
             changed: false,
             opening: false,
+            zoom_queued: false,
             last_motion: None,
             last_tile: None,
         };

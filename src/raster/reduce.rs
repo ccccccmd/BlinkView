@@ -1,6 +1,6 @@
 //! Stream a downscaled photo into its display buffer; keep just two source rows.
 //! Use the same sampling positions and rounding as the GDI drawing path.
-use super::{Pixel, Tap, blend_rows, horizontal};
+use super::{Pixel, Plan, Tap, blend_rows};
 use crate::{
     geometry::Size,
     pixels::{Bitmap, Failure, Result},
@@ -8,7 +8,7 @@ use crate::{
 
 pub(crate) struct Reducer {
     input: Size,
-    taps: Vec<Tap>,
+    plan: Plan,
     rows: [Vec<Pixel>; 2],
     line: Vec<Pixel>,
     output: Bitmap,
@@ -21,18 +21,30 @@ impl Reducer {
         if dst.w > input.w || dst.h > input.h || dst.pixels() == 0 {
             return Err(Failure::Invalid);
         }
+        Ok(Self::with_output(input, Bitmap::bgr(dst)?))
+    }
+
+    pub(crate) fn with_output(input: Size, output: Bitmap) -> Self {
+        let dst = output.size;
         let width = dst.w as usize;
-        Ok(Self {
+        Self {
             input,
-            taps: (0..dst.w as i32)
-                .map(|x| Tap::new(x, input.w, dst.w as i32))
-                .collect(),
+            plan: Plan::new(input.w, dst.w as i32, 0, dst.w as i32),
             rows: [vec![[0; 4]; width], vec![[0; 4]; width]],
             line: vec![[0; 4]; width],
-            output: Bitmap::bgr(dst)?,
+            output,
             next: 0,
             received: 0,
-        })
+        }
+    }
+
+    // During a change of representation, unread source rows live in the
+    // unused tail of the destination. Never read a row already overwritten.
+    pub(crate) fn unread(&self, offset: usize) -> Result<&[u8]> {
+        if offset < self.next as usize * self.output.stride() {
+            return Err(Failure::Invalid);
+        }
+        self.output.pixels.get(offset..).ok_or(Failure::Invalid)
     }
 
     pub(crate) fn push(&mut self, start: u32, bytes: &[u8]) -> bool {
@@ -47,11 +59,8 @@ impl Reducer {
         for row in bytes.chunks_exact(stride) {
             let index = self.received as usize;
             self.received += 1;
-            horizontal(
-                &mut self.rows[index & 1],
-                row.as_chunks::<4>().0,
-                &self.taps,
-            );
+            self.plan
+                .apply(&mut self.rows[index & 1], row.as_chunks::<4>().0);
             while self.next < dst.h {
                 let y = Tap::new(self.next as i32, self.input.h, dst.h as i32);
                 if y.right >= self.received {

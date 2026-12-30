@@ -125,11 +125,18 @@ impl Canvas<'_> {
             }
             return;
         }
+        if b.encoded()
+            && (r.w < 256 || nearest || b.size.w > r.w as u32 * 2 || b.size.h > r.h as u32 * 2)
+            && let Ok(fitted) = b.fitted()
+        {
+            Self::blit(dc, gpu, r, &fitted, nearest);
+            return;
+        }
         let w = b.size.w as i32;
         let h = b.size.h as i32;
         let info = bitmap_info(w, h, b.packed());
         unsafe {
-            if r.w == w && r.h == h {
+            if !b.encoded() && r.w == w && r.h == h {
                 // A native-size tile can extend well past the visible page.
                 // Submit only the visible top-down rows, keeping the full stride.
                 let mut header = info;
@@ -160,7 +167,7 @@ impl Canvas<'_> {
                     &header,
                     DIB_RGB_COLORS,
                 );
-            } else if !nearest && w <= r.w * 2 && h <= r.h * 2 && r.w >= 256 {
+            } else if b.encoded() || (!nearest && w <= r.w * 2 && h <= r.h * 2 && r.w >= 256) {
                 let mut clip = RECT::default();
                 let region = GetClipBox(dc, &mut clip);
                 let x = clip.left.max(r.x);

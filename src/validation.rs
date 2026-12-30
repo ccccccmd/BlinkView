@@ -176,3 +176,76 @@ fn shortened_first_page_keeps_the_full_scalers_pixel_grid() {
         assert!(page.covers(page.area, k));
     }
 }
+
+#[test]
+fn opening_keeps_the_quarter_grid_when_it_fits() {
+    use crate::{geometry::Rect, raster};
+    let src = Size::new(6000, 4000);
+    let port = Size::new(1260, 749);
+    let name = "lake-24MP-seq.jpg";
+    let photo = open(name, Goal::Open(port), 0);
+    let progressive = open("lake-24MP.jpg", Goal::Open(port), 0);
+    assert_eq!(photo.bitmap.encoded(), progressive.bitmap.encoded());
+    assert!(photo.bitmap.bgra() == progressive.bitmap.bgra());
+    let neighbor = open(name, Goal::Fit(port), 0);
+    assert!(!neighbor.bitmap.encoded());
+    assert!(photo.cost() <= neighbor.cost());
+    if !photo.bitmap.encoded() {
+        assert!(photo.bitmap.pixels == neighbor.bitmap.pixels);
+        return;
+    }
+    let reference = open(name, Goal::Tile(src.bounds(), 0.25), 0);
+    assert!(photo.covers(src.bounds(), 1.2 * port.h as f64 / src.h as f64));
+    assert!(photo.bitmap.bgra() == reference.bitmap.pixels);
+    let render = |frame: &Frame, size: Size| {
+        let dest = Rect::new(0, 0, size.w as i32, size.h as i32);
+        let mut result = Vec::new();
+        raster::bands(&frame.bitmap, dest, dest, |_, band| {
+            result.extend_from_slice(band.as_flattened())
+        });
+        result
+    };
+    let fit = src.fit(port);
+    assert!(render(&photo, fit) == neighbor.bitmap.bgra());
+    let step = src.scaled(1.2 * port.h as f64 / src.h as f64);
+    assert!(render(&photo, step) == render(&reference, step));
+    let turn = photo.clockwise(&|| false).unwrap();
+    assert!(turn.bitmap.pixels == neighbor.clockwise(&|| false).unwrap().bitmap.pixels);
+}
+
+#[test]
+fn projected_jpeg_tile_matches_the_aligned_dct_crop() {
+    use crate::{geometry::Rect, raster};
+    let region = Area {
+        x: 433,
+        y: 202,
+        w: 4001,
+        h: 2985,
+    };
+    for k in [0.27, 0.39] {
+        let snapped = open("lake-24MP-seq.jpg", Goal::Tile(region, k), 0);
+        let raw = open("lake-24MP-seq.jpg", Goal::Tile(region, 0.5), 0);
+        assert_eq!(snapped.area, raw.area);
+        assert!(snapped.covers(region, k));
+        assert!(snapped.cost() < raw.cost());
+        let size = snapped.area.size().scaled(k);
+        assert_eq!(snapped.bitmap.size, size);
+        let r = Rect::new(0, 0, size.w as i32, size.h as i32);
+        let mut pixels = Vec::new();
+        raster::bands(&raw.bitmap, r, r, |_, b| {
+            pixels.extend_from_slice(b.as_flattened())
+        });
+        assert!(pixels == snapped.bitmap.bgra());
+    }
+}
+
+#[test]
+fn native_opaque_wic_photo_matches_original_bgra() {
+    let area = Size::new(3840, 2160);
+    let image = open("screen-4k.png", Goal::Fit(area), 0);
+    let original = open("screen-4k.png", Goal::Copy, 0);
+    assert_eq!(image.src, area);
+    assert_eq!(image.bitmap.size, area);
+    assert!(image.cost() <= original.cost());
+    assert!(image.bitmap.bgra() == original.bitmap.pixels);
+}

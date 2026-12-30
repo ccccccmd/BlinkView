@@ -22,8 +22,16 @@ impl Film {
             return Some(&self.entries[i].1);
         }
         self.make_room(size)?;
+        let id = src.id;
+        let fit;
+        let src = if src.encoded() {
+            fit = src.fitted().ok()?;
+            &fit
+        } else {
+            src
+        };
         let bitmap = reduce(dc, src, size)?;
-        self.save(src.id, bitmap)
+        self.save(id, bitmap)
     }
     fn make_room(&mut self, size: Size) -> Option<()> {
         let cost = size.pixels().checked_mul(4)?;

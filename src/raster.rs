@@ -1,9 +1,11 @@
 //! Clipped, separable BGRA interpolation for GDI. Working memory scales with the
 //! visible width. A 32x zoom of a long screenshot never allocates a giant bitmap.
 mod horizontal;
+mod plan;
 mod reduce;
 use crate::{geometry::Rect, pixels::Bitmap};
 use horizontal::horizontal;
+use plan::Plan;
 pub(crate) use reduce::Reducer;
 
 #[derive(Clone, Copy)]
@@ -49,11 +51,9 @@ fn blend_rows(out: &mut [Pixel], top: &[Pixel], bottom: &[Pixel], fraction: u16)
 
 pub fn bands(bmp: &Bitmap, dest: Rect, clip: Rect, mut emit: impl FnMut(Rect, &[Pixel])) {
     let width = clip.w as usize;
-    let height = clip.h.min(64) as usize;
+    let height = clip.h.min(if bmp.encoded() { 16 } else { 64 }) as usize;
     let first = clip.x - dest.x;
-    let taps: Vec<_> = (first..first + clip.w)
-        .map(|x| Tap::new(x, bmp.size.w, dest.w))
-        .collect();
+    let plan = Plan::new(bmp.size.w, dest.w, first, clip.w);
     let (pixels, _) = bmp.pixels.as_chunks::<4>();
     let mut scratch = if bmp.packed() {
         vec![[0; 4]; bmp.size.w as usize]
@@ -79,7 +79,7 @@ pub fn bands(bmp: &Bitmap, dest: Rect, clip: Rect, mut emit: impl FnMut(Rect, &[
                 } else {
                     &pixels[pos..pos + bmp.size.w as usize]
                 };
-                horizontal(&mut rows[slot], row, &taps);
+                plan.apply(&mut rows[slot], row);
                 cached[slot] = sy;
             }
             let top = &rows[y.left as usize & 1];

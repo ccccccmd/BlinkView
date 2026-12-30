@@ -96,3 +96,18 @@ For v1.1.3 and later, reading.py --desktop checks both detail and map_text on a 
 从 1.1.3 起，reading.py --desktop 在足够宽的 GDI 窗口下检查清晰画面 detail 和导航文字 map_text。评估适宽全部完成的耗时，取按 W 后两个事件中较晚的时间。旧版导航栏随画面一起绘制。Direct2D 和隐藏导航栏的窗口没有独立的文字事件。
 
 BLINKVIEW_TRACE 仅在测试时启用，程序通过标准输出管道发送 QPC 时间戳和内存计数。没有常驻采集。GDI 路径在 GdiFlush 后打点，时间不包含资源管理器分派、显示器刷新或光学检测。按样片与版本分别取 P50 中位数及最近秩 P95，不删除长尾。
+
+### One wheel step · JPEG 单格放大
+
+Use a large, textured JPEG with the default wheel action. Run the paint and memory passes separately. Each pass starts a new process per trial and discards the warmup. Choose a fresh output path for each run.
+
+请用有明显纹理的大图和默认滚轮设置。每次测量都启动独立进程，预热样本不计入结果。画面和内存分两轮测量，每轮使用新的输出路径。
+
+```powershell
+python bench/zoom.py --desktop --exe $case --runs 12 --out bench/out/zoom.csv tests/samples/lake-24MP-seq.jpg
+python bench/zoom.py --desktop --exe $case --runs 9 --memory --out bench/out/zoom-memory.csv tests/samples/lake-24MP-seq.jpg
+```
+
+Repeat `--exe label=path` to alternate builds. The paint pass sends one +120 wheel message, reads nine rows from each client print for 250 ms and checks again at the settled event. The first sample that matches every later sample defines `stable_ms`. It includes the cost of printing. It cannot measure physical monitor latency or prove equality outside the sampled rows. The memory pass posts one message without any prints and reads private commit and its process peak at the settled event.
+
+可重复传入 `--exe 标签=路径` 交替运行多个版本。画面测试同步发送一格滚轮输入，在 250 毫秒内多次绘制客户区并取九行像素，到稳定采样点再检查一次。从第一次与后续采样都一致的画面计算 `stable_ms`，含外部绘制开销，无法推断显示器实际延迟或其他行的像素。内存测试只投递一格滚轮输入，等到稳定采样点读取进程私有提交量与峰值。

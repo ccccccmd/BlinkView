@@ -1,12 +1,12 @@
 //! Latest-request scheduling. No decoding, directory enumeration or sorting on the UI thread.
 use crate::{
-    album::{Album, sort, sort_names, supported},
+    album::{Album, sort, sort_names, supported_name},
     codec::Decoder,
     pixels::{Failure, Frame, Goal, Result},
 };
 use std::{
     collections::VecDeque,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         Arc, Condvar, Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -274,9 +274,7 @@ impl Workers {
                             return;
                         }
                         let name = file.file_name();
-                        if supported(Path::new(&name))
-                            && file.file_type().is_ok_and(|t| !t.is_dir())
-                        {
+                        if supported_name(&name) && file.file_type().is_ok_and(|t| !t.is_dir()) {
                             items.push(PathBuf::from(name))
                         }
                     }

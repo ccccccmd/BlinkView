@@ -170,10 +170,15 @@ impl Decoder {
                 || input_format == GUID_WICPixelFormat24bppRGB
                 || input_format == GUID_WICPixelFormat32bppBGR
                 || input_format == GUID_WICPixelFormat8bppGray;
-            let packed = scale
-                && matches!(goal, Goal::Fit(_) | Goal::Warm(_))
-                && input_format == GUID_WICPixelFormat24bppBGR
-                && dst.w >= 256;
+            // Native-size opaque photos also benefit when browsing. Keep
+            // unscaled detail and copy buffers in their native BGRA layout.
+            let packed = input_format == GUID_WICPixelFormat24bppBGR
+                && dst.w >= 256
+                && match goal {
+                    Goal::Open(_) | Goal::Fit(_) | Goal::Warm(_) => true,
+                    Goal::Tile(_, _) | Goal::FirstPage(_, _, _) => scale,
+                    Goal::Copy | Goal::Thumb(_) => false,
+                };
             let format = if packed { input_format } else { format };
             if input_format != format {
                 let converter = factory.CreateFormatConverter()?;

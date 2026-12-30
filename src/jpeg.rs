@@ -161,7 +161,7 @@ pub fn decode(
     let (divisor, mut r, area) = select(src, orientation, goal)?;
     let full = orientation.size(src);
     let mut eighths = 8 / divisor;
-    if matches!(goal, Goal::Fit(_) | Goal::Warm(_)) && area == full.bounds() {
+    if matches!(goal, Goal::Open(_) | Goal::Fit(_) | Goal::Warm(_)) && area == full.bounds() {
         let (_, wanted) = goal.desired(full)?;
         let needed = orientation.size(wanted);
         // 3/8, 5/8, 6/8 and 7/8 avoid allocating a full image just above a power-of-two step.
@@ -207,11 +207,21 @@ pub fn decode(
         return Err(Failure::Cancelled);
     }
     // Exact-size fit buffers avoid repeated interpolation on every repaint.
-    // Keep the original DCT grid for crops, native copy, rotated images and
-    // large reduction ratios that use GDI's halftone filter.
+    // A cropped tile uses the projected size of the aligned iMCU rectangle.
+    // Keep the original DCT grid for native copy, rotation and halftone.
     let sized = match goal {
         Goal::Thumb(dst) => Some(r.size().fit(orientation.size(dst))),
-        Goal::Fit(_) | Goal::Warm(_)
+        Goal::Tile(_, k) if orientation == Orient::default() && k > 0. && k < 1. => {
+            let dst = area.size().scaled(k);
+            (dst.w >= 256
+                && dst.w <= r.w
+                && dst.h <= r.h
+                && r.w <= 2 * dst.w
+                && r.h <= 2 * dst.h
+                && dst.pixels() <= DISPLAY_PIXELS)
+                .then_some(dst)
+        }
+        Goal::Open(_) | Goal::Fit(_) | Goal::Warm(_)
             if orientation == Orient::default() && area == full.bounds() =>
         {
             let (_, dst) = goal.desired(full)?;
@@ -235,7 +245,7 @@ pub fn decode(
         return Err(Failure::TooBig);
     }
     let strips = sized
-        .map(|dst| Strips::new(r.size(), dst, early, goal.is_thumb()))
+        .map(|dst| Strips::new(r.size(), dst, early, goal))
         .transpose()?;
     let height = if strips.is_some() {
         r.h.min(strips::band_height(r.w, early))

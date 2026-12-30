@@ -251,7 +251,11 @@ impl App {
             false,
         );
         let mini = self.layout.miniature(self.dpi, f.src);
-        c.image(mini, &f.bitmap, false);
+        if f.bitmap.encoded() {
+            c.cell(mini, &f.bitmap);
+        } else {
+            c.image(mini, &f.bitmap, false);
+        }
         let marker = map_rect(f.src, v.visible(), mini);
         if marker != mini || self.reading {
             c.outline(marker, dp(2), if self.reading { 0x69eec0 } else { INK })

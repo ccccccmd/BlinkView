@@ -30,6 +30,9 @@ impl Failure {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Goal {
+    // A directly opened photo can spend the fit budget on one wheel step.
+    // Navigation and speculative reads favor a ready-to-blit surface.
+    Open(Size),
     Fit(Size),
     Warm(Size),
     Thumb(Size),
@@ -48,7 +51,7 @@ impl Goal {
             return Err(Failure::TooBig);
         }
         match self {
-            Goal::Fit(dst) | Goal::Warm(dst) | Goal::Thumb(dst) => {
+            Goal::Open(dst) | Goal::Fit(dst) | Goal::Warm(dst) | Goal::Thumb(dst) => {
                 let out = src.fit(dst).limited(DISPLAY_PIXELS);
                 if matches!(self, Self::Warm(_)) && out.pixels() * 4 > crate::cache::NEIGHBOR_BYTES
                 {
@@ -75,16 +78,19 @@ impl Goal {
         matches!(self, Self::Copy)
     }
     pub fn is_fit(self) -> bool {
-        matches!(self, Self::Fit(_))
+        matches!(self, Self::Open(_) | Self::Fit(_))
     }
 }
+mod rows;
+pub(crate) use rows::Candidate;
 pub struct Bitmap {
     pub id: u64,
     pub size: Size,
     pub pixels: Vec<u8>,
-    // Only opaque fitted images use DWORD-aligned BGR rows. Clipboard images,
-    // alpha compositing, decoded tiles and icons always retain BGRA.
+    // Opaque display surfaces may store BGR or indexed lossless rows.
+    // Clipboard, alpha compositing and icon data always retain BGRA.
     packed: bool,
+    rows: Option<Box<rows::RowIndex>>,
 }
 static SEQ: AtomicU64 = AtomicU64::new(1);
 pub fn bytes(len: usize) -> Result<Vec<u8>> {
@@ -101,6 +107,7 @@ impl Bitmap {
             size,
             pixels,
             packed: false,
+            rows: None,
         }
     }
     pub fn bgr(size: Size) -> Result<Self> {
@@ -113,6 +120,7 @@ impl Bitmap {
             size,
             pixels: bytes(stride * size.h as usize)?,
             packed: true,
+            rows: None,
         })
     }
     pub fn packed(&self) -> bool {
@@ -134,6 +142,9 @@ impl Bitmap {
     }
     pub fn expand_row(&self, y: usize, out: &mut [[u8; 4]]) {
         debug_assert!(self.packed);
+        if self.encoded() {
+            return self.restore(y, out);
+        }
         let start = y * self.stride();
         let line = &self.pixels[start..start + self.size.w as usize * 3];
         debug_assert_eq!(out.len(), self.size.w as usize);
@@ -165,6 +176,9 @@ impl Bitmap {
         if t == Orient::default() {
             return Ok(self);
         }
+        if self.encoded() {
+            return self.fitted()?.orient(t);
+        }
         let w = self.size.w as usize;
         let h = self.size.h as usize;
         if t.turns == 0 || t.turns == 2 {
@@ -193,6 +207,12 @@ impl Bitmap {
         self.transpose(t, &|| false)
     }
     fn transpose(&self, t: Orient, cancelled: &dyn Fn() -> bool) -> Result<Self> {
+        if self.encoded() {
+            if cancelled() {
+                return Err(Failure::Cancelled);
+            }
+            return self.fitted()?.transpose(t, cancelled);
+        }
         if self.packed {
             self.transpose_rows::<3>(t, cancelled, Self::bgr(self.size.flipped())?)
         } else {
@@ -312,7 +332,7 @@ impl Frame {
             || (self.bitmap.size.w >= rounded.w && self.bitmap.size.h >= rounded.h)
     }
     pub fn cost(&self) -> usize {
-        self.bitmap.pixels.capacity()
+        self.bitmap.cost()
     }
 }
 #[cfg(test)]
