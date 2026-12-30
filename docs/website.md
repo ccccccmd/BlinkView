@@ -1,0 +1,46 @@
+# Website · 官网
+
+The static site has an English home page and a Simplified Chinese page under `zh-CN/`. Both pages work under a GitHub project path. There are no runtime dependencies, analytics scripts or third-party font requests.
+
+首页用英文，简体中文版位于 `zh-CN/`。两页共用一份模板。页面不依赖前端框架，不加载外部字体或统计脚本。
+
+## Preview · 预览
+
+Use Python 3.11 or later. The default build links to the repository until a complete release is available. The browser tests also need Node.js and Chromium.
+
+使用 Python 3.11 或以上版本。默认构建提供源码入口。浏览器测试另需 Node.js 和 Chromium。
+
+~~~powershell
+python site/test_build.py
+python site/build.py --repository ccccccmd/BlinkView --out dist/site
+npm ci --ignore-scripts --prefix scripts
+node scripts/node_modules/playwright-core/cli.js install chromium
+node scripts/check-site.cjs dist/site
+~~~
+
+Open `dist/site/index.html` or `dist/site/zh-CN/index.html`. To test the two packaged downloads locally, first run the [Windows build](../BUILD.md) and add `--local` to the site build command. Never publish a local build to Pages. The relative links in that mode point outside the site folder.
+
+本地可直接打开上述两个 HTML 文件。若要试用本地下载按钮，先完成 [Windows 构建](../BUILD.md)，再给官网构建命令加上 `--local`。这种模式使用上级目录的包，只用于本地测试。
+
+## GitHub Pages
+
+The Pages workflow only runs for a public repository. In a private repository, CI builds and tests the site without deploying it. Use the local preview above.
+
+Pages 仅在公开仓库中运行。仓库为私有时，CI 构建并检查网站，跳过部署。预览请用上面的本地命令。
+
+1. In **Settings → Pages → Build and deployment**, select **GitHub Actions**. Run the [Pages workflow](../.github/workflows/pages.yml) manually once, or push a website change to `main`.
+2. The build reads release metadata. It links to the highest complete stable `vX.Y.Z` release among the latest 50 releases. The installer and ZIP must match the tag and both must have finished uploading. A checksum link appears when a matching manifest is present.
+3. The workflow uploads only `dist/site` to Pages. A separate job deploys it. A published, edited or removed release refreshes the links. When adding assets after a release has been published, run Pages again.
+4. The [CI workflow](../.github/workflows/ci.yml) builds packages for review. It never creates a release. Upload the installer, ZIP and `SHA256SUMS.txt` from the same verified CI build to a GitHub Release.
+
+在仓库「设置 → Pages」里将来源选为 GitHub Actions，手动运行一次 Pages 工作流，或向 `main` 推送网站改动。工作流根据最近 50 个发布记录选择版本号最高、两个下载包都完整的正式版本。草稿、预发布和缺包版本不会出现在下载入口。后补附件时需重跑 Pages。CI 只生成待检查的产物。正式发布时请使用同一次构建的安装包、便携包和校验文件。
+
+## Site content · 页面内容
+
+Edit `site/en.json` and `site/zh.json` together. The benchmark table in `site/build.py` corresponds to [the documented measurements](performance.md). Keep the tested version next to those numbers. The release tag shown on the download button can advance independently.
+
+同步维护中英文文案。性能区标注的是[实测版本](performance.md)，与最新下载版本分开更新。
+
+The three landscape backdrops and the mountain lake in the viewer were generated for BlinkView. The other screenshots were captured in the native viewer. The filmstrip includes [Unsplash](https://unsplash.com/license) photos, including [the lake](https://images.unsplash.com/photo-1470770841072-f978cf4d019e). The reading example uses Barry Marsh's [Road 624](https://commons.wikimedia.org/wiki/File:624_Road,_Westfjords,_Iceland_(48802800941).jpg) and [Westfjords](https://commons.wikimedia.org/wiki/File:Stunning_Westfjords,_Iceland_(48816583203).jpg). The images remain subject to their respective terms.
+
+首页三张风景图和看图窗口里的雪山湖景由 AI 生成。查看器画面来自程序实机截图。胶片条使用 Unsplash 照片，阅读示例中的冰岛照片由 Barry Marsh 拍摄。照片沿用各自的使用条款。

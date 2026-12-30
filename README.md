@@ -1,0 +1,61 @@
+<p align="center"><img src="assets/logo.svg" width="72" height="72" alt=""></p>
+<h1 align="center">BlinkView</h1>
+<p align="center">A native image viewer for Windows 11 x64, written in Rust.</p>
+<p align="center">
+  <a href="README.zh-CN.md" lang="zh-CN">简体中文</a> ·
+  <a href="docs/website.md">Website preview</a> ·
+  <a href="https://github.com/ccccccmd/BlinkView/actions/workflows/ci.yml">CI builds</a> ·
+  <a href="BUILD.md">Build</a> ·
+  <a href="LICENSE">Apache 2.0</a>
+</p>
+
+![BlinkView displaying a mountain and its reflection at dusk](site/media/summit-en.webp)
+
+<!-- guide -->
+BlinkView opens the photo you picked before it reads the rest of the folder. You can move on while an image loads. If you change direction, the latest selection wins. BlinkView leaves your files untouched, works offline and exits when you close the window.
+
+## Install or run directly
+
+- Run the file ending in `-win-x64-Setup.exe`. Install for the current user in `%LOCALAPPDATA%\Programs\BlinkView` or for all users in `%ProgramFiles%\BlinkView`. You can choose another folder. Installing for everyone requires an administrator.
+- Setup adds a Start menu shortcut and an entry in Open with. The desktop shortcut is optional. To make BlinkView your default viewer, choose your file types in Windows Settings → Apps → Default apps. To uninstall, go to Apps → Installed apps.
+- For the portable edition, extract the ZIP and run `BlinkView.exe`. This edition does not register file associations.
+- The binaries are unsigned. Check the SHA-256 values supplied with the release before running them.
+
+## View a folder or a selection
+
+Drop a photo into the window or onto `BlinkView.exe`. Open a single file to browse its folder. Drop several files to browse just that selection. The viewer starts with the first file you picked, sorts numbers in filenames naturally and stops at either end. It skips subfolders.
+
+| Action | Shortcut |
+| --- | --- |
+| Open, reload, show shortcuts | Ctrl + O, F5, F1 |
+| Previous or next photo | ←, → or Space |
+| Show or hide the filmstrip | G. Scroll over the strip or click a thumbnail |
+| Fit the window, view at 100% | 0, 1 or double-click to switch |
+| Zoom and pan | Use the wheel at the pointer. Drag to pan |
+| Read a tall image | W fits the width. Scroll to read. Ctrl + wheel zooms |
+| Page through a tall image | PgUp, PgDn, Home, End |
+| Show details or the reading map | I. In a wide window drag the frame in the map |
+| Rotate clockwise, toggle sharp pixels | R, P |
+| Copy the full image at its current rotation | Ctrl + C |
+| Switch English and Simplified Chinese | Ctrl + L, for the current session |
+| Toggle full screen | F or F11 |
+| Leave help, leave full screen, close | Esc. Ctrl + W closes directly |
+
+Move the pointer to bring the toolbar back. Right-click to switch between GDI and hardware acceleration. BlinkView uses GDI by default.
+
+## Formats and limits
+
+JPEG, PNG, BMP and WebP work without additional codecs. HEIC, HEIF and AVIF support depends on Windows codecs. BlinkView shows the first frame of animated files. It does not edit, index or upload your pictures.
+
+The evictable image cache has a 32 MiB budget. The current image, visible detail, decoder buffers and graphics resources use additional memory. Progressive JPEG decoding can briefly use much more. Some thumbnails stay blank when over budget. You can still select them.
+
+BlinkView rejects oversized requests. The current limits are 28 million pixels for static WebP, 8 million for the first animated WebP frame and 33,554,432 for clipboard copies. Other decoders have their own limits.
+<!-- /guide -->
+
+## Development
+
+[Build and package](BUILD.md) · [Architecture](docs/architecture.md) · [Benchmarks](bench/README.md) · [Measured results](docs/performance.md)
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Third-party notices](THIRD-PARTY.md)
+
+Licensed under [Apache 2.0](LICENSE). This software is based in part on the work of the Independent JPEG Group.

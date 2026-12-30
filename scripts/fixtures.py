@@ -1,0 +1,59 @@
+"""Generate deterministic local inputs for codec, window and stress checks."""
+from pathlib import Path
+import struct
+import subprocess
+from tempfile import TemporaryDirectory
+import zlib
+
+ROOT = Path(__file__).resolve().parents[1]
+TARGET = ROOT / 'tests' / 'samples'
+
+
+def chunk(kind, data):
+    checksum = zlib.crc32(kind + data)
+    return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', checksum)
+
+
+def png(name, width, height):
+    header = struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)
+    compressor = zlib.compressobj(4)
+    compressed = bytearray()
+    for y in range(height):
+        rgb = (y % 236, 132, 79) if y % 32 > 10 else (47, 50, 53)
+        compressed.extend(compressor.compress(b'\0' + bytes(rgb) * width))
+    compressed.extend(compressor.flush())
+    payload = chunk(b'IHDR', header) + chunk(b'IDAT', compressed) + chunk(b'IEND', b'')
+    (TARGET / name).write_bytes(b'\x89PNG\r\n\x1a\n' + payload)
+
+
+def jpeg_pair():
+    # Encode identical input both ways. Tests compare the final pixels exactly.
+    encoder = ROOT / '.local' / 'jpeg-3.2.2' / 'bin' / 'cjpeg.exe'
+    with TemporaryDirectory(dir=ROOT / '.local') as tmp:
+        source = Path(tmp) / 'test.ppm'
+        with source.open('wb') as image:
+            image.write(b'P6\n6000 4000\n255\n')
+            pattern = [
+                bytes(channel for x in range(6000) for channel in (
+                    (x // 6 + y) % 256, (y * 3 + x // 13) % 256, (x // 5 ^ y) % 256
+                ))
+                for y in range(128)
+            ]
+            for y in range(4000):
+                image.write(pattern[y % 128])
+        for name, flags in [('lake-24MP.jpg', ['-progressive']), ('lake-24MP-seq.jpg', [])]:
+            subprocess.run([encoder, '-quality', '87', *flags, '-outfile', TARGET / name, source],
+                           check=True)
+
+
+def main():
+    TARGET.mkdir(exist_ok=True, parents=True)
+    png('icon.png', 192, 192)
+    png('scroll.png', 1280, 16000)
+    png('screen-4k.png', 3840, 2160)
+    (TARGET / 'broken.jpg').write_bytes(bytes.fromhex('ffd8ffe000104a4600'))
+    jpeg_pair()
+
+
+if __name__ == '__main__':
+    main()

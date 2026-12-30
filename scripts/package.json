@@ -1,0 +1,7 @@
+{
+  "name": "blinkview-build-tools",
+  "private": true,
+  "devDependencies": {
+    "playwright-core": "1.60.0"
+  }
+}

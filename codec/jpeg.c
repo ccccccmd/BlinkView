@@ -1,0 +1,131 @@
+/* BlinkView's C boundary for the libjpeg ABI. A codec error only unwinds C
+ * frames. A Rust callback never invokes libjpeg or owns a longjmp target. */
+#define WIN32_LEAN_AND_MEAN 1
+#include <stdio.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <wchar.h>
+/* The x86_64-pc-windows-gnu Rust runtime links msvcrt, not UCRT. */
+#if defined(__MINGW32__) && defined(_UCRT)
+#undef _UCRT
+#endif
+#include <setjmp.h>
+#include <jpeglib.h>
+
+typedef int (*Check)(void *context, int preview);
+struct Request {
+    uint32_t iw, ih, eighths, x, y, w, h, progressive, preview;
+    uint64_t max_coefficients;
+};
+struct Session {
+    struct jpeg_decompress_struct d;
+    struct jpeg_error_mgr err;
+    jmp_buf abort;
+    Check check;
+    void *context;
+    int error;
+};
+
+static void failed(j_common_ptr c) {
+    struct Session *s=(struct Session *)c;
+    longjmp(s->abort, 1);
+}
+static void quiet(j_common_ptr c,int level){
+    if (level < 0) {
+        c->err->num_warnings++;
+        if (c->err->num_warnings > 128) failed(c);
+    }
+}
+static void visit(j_common_ptr c) {
+    struct Session *s=(struct Session *)c;
+    if (s->d.input_scan_number > 128) failed(c);
+    if ((c->progress->pass_counter & 31)==0 && s->check(s->context,0)) {
+        s->error=2;
+        failed(c);
+    }
+}
+static int rows(struct Session *s,uint8_t *dst,uint32_t w,uint32_t h) {
+    struct jpeg_decompress_struct *d=&s->d;
+    for (unsigned y=0;y<h;y++){
+        if ((y&63)==0 && s->check(s->context,0)) return 2;
+        JSAMPROW row=dst+(size_t)w*4*y;
+        if (jpeg_read_scanlines(d,&row,1)!=1) return 1;
+    }
+    return 0;
+}
+static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_t *dst) {
+    struct jpeg_decompress_struct *d=&s->d;
+    struct jpeg_progress_mgr progress={0};
+    if (setjmp(s->abort)) return s->error;
+    jpeg_create_decompress(d);
+    progress.progress_monitor=visit;
+    d->progress=&progress;
+    jpeg_stdio_src(d,file);
+    if (jpeg_read_header(d,TRUE)!=JPEG_HEADER_OK) return 1;
+    if (d->image_width!=r->iw || d->image_height!=r->ih ||
+        d->data_precision!=8 || d->num_components>3 ||
+        !!d->progressive_mode!=!!r->progressive) return 3;
+    if (jpeg_has_multiple_scans(d)) {
+        uint64_t bytes=0;
+        for (int i=0;i<d->num_components;i++) {
+            const jpeg_component_info *c=&d->comp_info[i];
+            bytes+=((uint64_t)c->width_in_blocks+4)*(c->height_in_blocks+4)*sizeof(JBLOCK);
+        }
+        if (bytes>r->max_coefficients) return 4;
+    }
+    if (s->check(s->context,0)) return 2;
+    d->scale_num=r->eighths; d->scale_denom=8;
+    d->out_color_space=JCS_EXT_BGRA;
+    d->buffered_image=r->preview!=0;
+    if (r->preview) d->do_block_smoothing=FALSE;
+    if (!jpeg_start_decompress(d) || d->output_components!=4 ||
+        r->w>d->output_width || r->h>d->output_height ||
+        r->x>d->output_width-r->w || r->y>d->output_height-r->h) return 1;
+    if (r->preview) {
+        if (r->x||r->y||d->output_width!=r->w||d->output_height!=r->h) return 1;
+        if (!jpeg_start_output(d,1)) return 1;
+        int status=rows(s,dst,r->w,r->h);
+        if (status) return status;
+        if (s->check(s->context,1)) return 2;
+        if (!jpeg_finish_output(d)) return 1;
+        unsigned count=0;
+        while(!jpeg_input_complete(d)) {
+            if (jpeg_consume_input(d)==JPEG_SUSPENDED || d->input_scan_number>128) return 1;
+            if ((++count&31)==0 && s->check(s->context,0)) return 2;
+        }
+        if (!jpeg_start_output(d,d->input_scan_number)) return 1;
+    } else {
+        if (r->x||r->w!=d->output_width) {
+            unsigned x=r->x,w=r->w;
+            jpeg_crop_scanline(d,&x,&w);
+            if (x!=r->x || w!=r->w || d->output_width!=r->w) return 3;
+        }
+        if (r->y && jpeg_skip_scanlines(d,r->y)!=r->y) return 1;
+    }
+    if (d->output_width!=r->w) return 1;
+    int status=rows(s,dst,r->w,r->h);
+    if (status) return status;
+    if (r->preview && !jpeg_finish_output(d)) return 1;
+    /* Do not scan to the end of a sequential file when only a tile was needed. */
+    if (r->y+r->h==d->output_height && !jpeg_finish_decompress(d)) return 1;
+    if (s->err.num_warnings && r->x==0 && r->y==0 && r->h==d->output_height) return 1;
+    return 0;
+}
+int bv_jpeg(const wchar_t *path,const struct Request *r,uint8_t *dst,
+            size_t len,Check check,void *ctx) {
+    if (!r->eighths || r->eighths>8 || !r->w || !r->h || r->w>65535 || r->h>65535 ||
+        len!=(size_t)r->w*r->h*4) return 1;
+    FILE *f=_wfopen(path,L"rb");
+    if (!f) return 1;
+    /* Amortize the codec's small source requests on regular files. */
+    setvbuf(f,NULL,_IOFBF,65536);
+    struct Session s={0};
+    s.d.err=jpeg_std_error(&s.err);
+    s.err.error_exit=failed;
+    s.err.emit_message=quiet;
+    s.check=check; s.context=ctx; s.error=1;
+    int status=unpack(&s,f,r,dst);
+    jpeg_destroy_decompress(&s.d);
+    fclose(f);
+    return status;
+}

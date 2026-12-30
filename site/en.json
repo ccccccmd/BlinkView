@@ -1,0 +1,95 @@
+{
+  "title": "Image viewer for Windows",
+  "description": "View photos, browse a folder with a filmstrip and read tall screenshots in BlinkView. A free, open-source image viewer for Windows 11 x64.",
+  "skip": "Skip to content",
+  "navigation": "Main navigation",
+  "features": "Features",
+  "performance": "Performance",
+  "install": "Installation",
+  "language": "简体中文",
+  "headline": "A lightweight image viewer for Windows",
+  "lead": "BlinkView shows your photo first, then reads the rest of the folder.",
+  "action": "Download for Windows",
+  "portable": "Portable ZIP",
+  "build": "Build from source",
+  "guide": "Read the guide",
+  "availability": "Source available",
+  "free": "Free and open source",
+  "tour": "Browse photos and read tall screenshots",
+  "chapters": [
+    [
+      "Zoom in",
+      "Double-click to switch between fit and actual pixels. Use the wheel to zoom in at the pointer.",
+      "BlinkView displaying a snowy peak and its reflection at dusk."
+    ],
+    [
+      "Filmstrip",
+      "Press G to see nearby photos. Click a thumbnail to jump to it, or use the arrow keys to move one photo at a time.",
+      "A row of thumbnails below a lakeside cabin in the Dolomites."
+    ],
+    [
+      "Fit to width",
+      "Press W to fill the window with the width of the image. Scroll to read at your own pace.",
+      "A travel journal about the Westfjords fitted to the width of the window."
+    ],
+    [
+      "Page down",
+      "Press Page Down to read the next screen. Drag the highlighted area in the side panel to jump to another part of the image.",
+      "The next page of the journal and the highlighted reading position in the sidebar."
+    ]
+  ],
+  "speed": "How fast do photos open?",
+  "explain": "The 24 MP progressive JPEG took 69 ms to preview. The full image, scaled to fit the window, appeared after 257 ms.",
+  "hardware": "BlinkView 1.0.1 on Windows 11 x64. Intel Core i7-1360P. The test files were already in the Windows file cache.",
+  "method": "How we measured",
+  "conditions": "For each image we launched 25 new processes and took the median. Timing starts just before process creation and ends when the app submits the frame. It excludes File Explorer, cold disk reads and display latency.",
+  "memory": "We sampled private memory 800 ms after the fitted image appeared, across five separate runs. Decoding can use more. The 24 MP progressive JPEG reached a median peak of 81.45 MiB.",
+  "first": "First frame",
+  "full": "Fitted image",
+  "private": "Memory",
+  "units": [
+    "Median time to first frame, in ms",
+    "Median time to fitted image, in ms",
+    "Median private memory, in MiB"
+  ],
+  "samples": [
+    "Photo",
+    "Landscape",
+    "4K screenshot",
+    "Tall screenshot",
+    "24 MP baseline",
+    "24 MP progressive",
+    "Icon"
+  ],
+  "start": "Two ways to run BlinkView",
+  "installer": "Windows installer",
+  "setup_note": "Install for yourself or for everyone on this PC. Choose a folder and add BlinkView to the Start menu.",
+  "zip": "Portable edition",
+  "zip_note": "Extract the ZIP and open BlinkView.exe. Drag a photo into the window to start.",
+  "formats_q": "Which formats can I open?",
+  "formats_a": "JPEG, PNG, BMP and WebP work out of the box. HEIC, HEIF and AVIF depend on the codecs installed in Windows. For animated files BlinkView displays the first frame.",
+  "defaults_q": "How do I make BlinkView my default viewer?",
+  "defaults_a": "After setup, open Windows Settings, then Apps and Default apps. Find BlinkView and choose the file types it should open. The portable edition leaves file associations alone.",
+  "safety_q": "How can I check the download?",
+  "safety_a": "The installer and app are unsigned. Compare the SHA-256 hash of your download with the release checksum before running it.",
+  "hash": "View checksums",
+  "language_q": "Can I change the language?",
+  "language_a": "BlinkView follows the Windows display language. Press Ctrl + L to switch between English and Simplified Chinese for this session.",
+  "credits_q": "Where did the images come from?",
+  "credits": "The sample landscapes are AI-generated. The screenshots show BlinkView running on Windows, with photos from Unsplash and two views of the Westfjords by Barry Marsh.",
+  "project": "Project",
+  "usage": "User guide",
+  "changes": "Changelog",
+  "contribute": "Contribute",
+  "preview": "Screenshot preview",
+  "close": "Close preview",
+  "zoom": "Zoom screenshot",
+  "gallery": "Browse sample images",
+  "previous": "Previous image",
+  "next": "Next image",
+  "photos": [
+    "Alpine dusk",
+    "Black sand",
+    "Amber dunes"
+  ]
+}

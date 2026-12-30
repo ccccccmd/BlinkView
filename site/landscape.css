@@ -1,0 +1,194 @@
+/* The wordmark sits between two views of the same panorama. */
+.nav { position: absolute; inset: 0 0 auto; z-index: 5; color: white }
+.nav__bar { width: min(90%, 1670px); height: clamp(76px, 9.4svh, 104px); border: none }
+.nav__links, .nav__tools { color: #fff; font-weight: 500; font-size: 15px }
+.nav__links { position: absolute; left: 50%; translate: -50%; gap: clamp(24px, 3vw, 54px) }
+.nav__tools { gap: 26px }
+.nav__tools .github { padding: 0 18px; border-radius: 28px; border: 1px solid #ffffff65 }
+.nav__bar a:hover, .nav__bar button:hover { color: white; opacity: .82 }
+.nav__bar .brand { font-size: 22px }
+.nav__links a { position: relative }
+.nav__links a::after { content: ''; position: absolute; bottom: 4px; width: 100%; height: 1px; background: currentColor; scale: 0 1; transform-origin: left }
+.nav__links a:hover::after { scale: 1 }
+.hero {
+  height: clamp(660px, 100svh, 1220px);
+  isolation: isolate;
+  container-type: size;
+  position: relative;
+  background: #111d32;
+  color: white;
+  overflow: hidden;
+  overflow: clip;
+  touch-action: pan-y pinch-zoom;
+}
+.hero .wrap { width: min(90%, 1670px); margin: 0 auto; height: 100% }
+.sr { position: absolute; width: 1px; height: 1px; padding: 0; white-space: nowrap; overflow: hidden; clip-path: inset(50%) }
+.landscapes { position: absolute; inset: 0; pointer-events: none }
+.scene { position: absolute; inset: 0; --size: max(100cqh, 45.484cqw); --center: 50%; --top: 35.2%; --peak: .352 }
+.scene.tide { --top: 33.5%; --peak: .335 }
+.scene.dune { --size: max(122cqh, 45.484cqw); --top: 36%; --peak: .46 }
+.scene img {
+  position: absolute;
+  width: auto;
+  height: var(--size);
+  max-width: none;
+  top: calc(var(--top) - var(--peak) * var(--size));
+  left: var(--center);
+  translate: calc(-1 * var(--center)) 0;
+}
+.scene .ridge { z-index: 2 }
+.landscapes::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #070e225c, transparent 29%, transparent 52%, #02060e2b 65%, #030911be 100%);
+  z-index: 3;
+}
+.wordmark {
+  position: absolute;
+  width: min(78cqw, 141cqh, 1620px);
+  bottom: 59%;
+  left: 50%;
+  margin: 0;
+  transform: translateX(-50%);
+  z-index: 1;
+  pointer-events: none;
+}
+.wordmark svg { width: 100%; height: auto; fill: currentColor; stroke: none; display: block }
+.hero__base {
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+  bottom: clamp(46px, 7.5cqh, 116px);
+  width: min(90%, 1670px);
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 32px;
+  z-index: 4;
+}
+.hero__lead { margin: 0 0 22px; font-size: clamp(24px, 2.15vw, 38px); font-weight: 550; line-height: 1.25; letter-spacing: -.035em; text-wrap: balance; text-shadow: 0 2px 18px #1018205e }
+.hero__lead:lang(zh-CN) { letter-spacing: -.015em; font-weight: 600 }
+.actions .btn--primary { background: white; color: #0c121e; border-radius: 40px; padding-inline: 25px; box-shadow: none; gap: 12px }
+.actions .btn--secondary { color: white }
+.actions .btn-row { gap: 26px }
+.actions .btn--primary svg { width: 19px }
+.release { font-size: 14px; color: #f0f4fa; opacity: .94; letter-spacing: .008em; margin-top: 16px }
+.reel { display: grid; gap: 10px; padding-bottom: 1px }
+.thumbs { display: flex; gap: 9px }
+.thumbs button { width: clamp(85px, 7.6vw, 126px); aspect-ratio: 1.55; position: relative; border-radius: 9px; overflow: hidden; box-shadow: 0 4px 14px #0002 }
+.thumbs img { width: 100%; height: 100%; object-fit: cover }
+.thumbs button::after { content: ""; position: absolute; inset: 0; border: 1px solid #ffffff54; background: #080e1826; border-radius: inherit }
+.thumbs button[aria-pressed=true]::after { border: 2px solid white; background: none }
+.thumbs button[aria-pressed=true] { box-shadow: 0 5px 18px #0004 }
+.caption, .caption p { display: flex; align-items: center }
+.caption { gap: 8px; margin: 0 0 -8px }
+.caption p { flex: 1; gap: 12px; font-size: 15px; text-shadow: 0 1px 7px #0007 }
+.caption .counter { font: 13px/1.25 "Cascadia Mono", Consolas, monospace; letter-spacing: .025em; font-variant-numeric: tabular-nums; color: #e4e9f2 }
+.caption button { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid #ffffff73; border-radius: 50% }
+.caption button svg { width: 20px; height: 20px }
+.prev svg { rotate: 180deg }
+.hero :focus-visible, .nav :focus-visible { outline-color: white }
+.tour h2 { margin-bottom: 18px }
+.tour .intro { font-size: clamp(16px, 1.42vw, 20px); color: #ccd5e4; line-height: 1.6; margin-bottom: clamp(32px, 3vw, 50px); text-wrap: pretty }
+@media (hover:hover) {
+  .thumbs button:hover { transform: translateY(-4px) }
+  .thumbs button:hover::after { background: transparent }
+  .actions .btn--primary:hover { color: #1250ae; background: #eef6ff }
+  .caption button:hover { background: white; color: var(--ink) }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .nav__bar a, .nav__links a::after, .thumbs button, .thumbs button::after, .caption button { transition: opacity .2s, background-color .2s, color .22s, scale .25s, transform .25s var(--ease) }
+  .m-enter .wordmark svg { animation: rise .84s cubic-bezier(.2,.76,.2,1) both }
+  .m-enter .hero__base { animation: fade-in .56s .16s var(--ease) both }
+  @keyframes rise { from { opacity: 0; transform: translateY(32%) } }
+  @keyframes fade-in { from { opacity: 0; transform: translateY(10px) } }
+}
+@media (max-aspect-ratio: 5/4) {
+  .scene.alpine { --center: 59% }
+  .scene.tide { --center: 37% }
+}
+@media (max-width: 960px) {
+  .nav__tools { gap: 14px }
+  .nav__tools .github { padding-inline: 12px }
+  .nav__links { gap: 20px }
+  .hero__base { gap: 22px }
+  .hero__lead { max-width: 18em }
+  .actions .btn-row { gap: 19px }
+  .thumbs button { width: 78px }
+  .caption p { gap: 9px; font-size: 14px }
+  .caption .counter { font-size: 12px }
+}
+@media (max-width: 860px) {
+  .nav__links { position: absolute; width: 100%; top: 100%; padding: 12px 24px; color: white; display: none; background: #0c1727f7; box-shadow: 0 10px 25px #0002; left: 0; translate: none }
+  .nav__links.open { display: grid; gap: 4px }
+  #menu { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px }
+}
+@media (max-width: 760px), (max-aspect-ratio: 4/5) {
+  .hero { height: clamp(640px, 100svh, 1120px) }
+  .landscapes::after { background: linear-gradient(#070d212b,transparent 26%,transparent 42%, #060a1438 54%, #040811db 82%, #050911e6) }
+  .wordmark { width: 89%; bottom: 64% }
+  .scene.alpine { --center: 65% }
+  .scene.tide { --center: 32% }
+  .scene.dune { --center: 56% }
+  .hero__base { bottom: max(32px, 5cqh); flex-direction: column; align-items: center; gap: clamp(28px, 5.2cqh, 58px); width: 92%; text-align: center }
+  .hero__lead { font-size: clamp(23px, 5.6vw, 32px); margin: 0 auto 18px; max-width: 15em }
+  .actions .btn-row { flex-direction: row; flex-wrap: nowrap; justify-content: center; gap: 18px; align-items: center }
+  .actions .btn--primary { padding: 0 17px; gap: 8px }
+  .actions .btn--primary svg { width: 17px }
+  .release { font-size: 13px; text-align: center; margin-top: 12px }
+  .reel { width: min(92%, 355px) }
+  .thumbs { justify-content: center; gap: 8px }
+  .thumbs button { width: calc((100% - 16px)/3); aspect-ratio: 1.85; border-radius: 7px }
+  .caption { margin-bottom: 0 }
+  .caption p { gap: 14px }
+  .caption button { width: 44px }
+  .nav__bar { height: 68px }
+  .nav__bar .brand { font-size: 20px }
+  .nav__tools { font-size: 14px; gap: 12px }
+  .nav__tools .github { padding: 0; border: 0 }
+}
+@media (max-width: 480px) {
+  .wordmark { bottom: 64%; width: 90% }
+  .hero__base { bottom: max(20px, 4cqh) }
+}
+@media (max-width: 370px) {
+  .nav__tools { font-size: 13px; gap: 8px }
+  .nav__bar .brand { font-size: 18px }
+  .actions .btn-row { gap: 12px }
+  .actions .btn { font-size: 13px }
+  .actions .btn--primary { padding-inline: 12px }
+  .hero__lead { font-size: 20px }
+  .reel { width: 96% }
+}
+@media (max-width: 760px) and (max-height: 740px) {
+  .hero__base { gap: 21px; bottom: 20px }
+  .hero__lead { font-size: 20px; margin-bottom: 14px }
+  .wordmark { bottom: 68% }
+  .reel { gap: 8px }
+  .thumbs button { aspect-ratio: 2.1 }
+  .release { margin-top: 8px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .wordmark {
+      animation: settle linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 60svh;
+    }
+    @keyframes settle { to { translate: 0 8cqh; opacity: .3 } }
+    .tour .stage {
+      animation: arrive linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 46%;
+    }
+    @keyframes arrive { from { opacity: .48; translate: 0 24px } }
+    .bar i {
+      transform-origin: left;
+      animation: measure linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 160px;
+    }
+    @keyframes measure { from { scale: 0 1 } }
+  }
+}

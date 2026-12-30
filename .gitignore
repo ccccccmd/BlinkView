@@ -1,0 +1,53 @@
+# Cargo builds and local release bundles
+/target/
+/target-*/
+/dist/
+/releases/
+/outputs/
+/work/
+/SHA256SUMS.txt
+*.exe
+*.dll
+*.pdb
+*.zip
+
+# Generated native resources and local dependencies
+/.local/
+node_modules/
+/.taste-skill/
+/.cache/
+/site/dist/
+/site/preview/
+*.local
+*.swp
+.DS_Store
+/third_party/
+/codec/jpeg.o
+/codec/libbvjpeg.a
+/assets/ui.o
+/assets/BlinkView.ico
+/assets/BlinkView.res
+/assets/symbols.bin
+/assets/logo.rgba
+
+# Private inputs, measurements and transient diagnostics
+/tests/samples/
+/bench/out/
+*.csv
+*.log
+*.etl
+*.dmp
+*.pyc
+__pycache__/
+
+# Machine-specific settings and backups
+/.idea/
+/.vs/
+/.vscode/
+.env
+.env.*
+!.env.example
+*.tmp
+*.bak
+Thumbs.db
+Desktop.ini

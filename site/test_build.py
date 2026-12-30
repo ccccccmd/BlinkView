@@ -1,0 +1,118 @@
+"""Release selection and project-relative asset checks for GitHub Pages."""
+
+from html.parser import HTMLParser
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from urllib.parse import urlparse
+
+import build
+
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.urls = []
+        self.ids = set()
+        self.targets = []
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if "id" in values:
+            self.ids.add(values["id"])
+        self.urls.extend(values[key] for key in ("href", "src") if key in values)
+        if "aria-controls" in values:
+            self.targets.append(values["aria-controls"])
+
+
+def release(version, **fields):
+    assets = [{"name": filename, "size": 1024, "state": "uploaded"}
+              for filename in build.files(version) + ["SHA256SUMS.txt"]]
+    return dict({"tag_name": version, "assets": assets, "prerelease": False, "draft": False}, **fields)
+
+
+class Website(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.out = Path(temp.name) / "public"
+
+    def pages(self, releases, **kwargs):
+        build.build(self.out, "test-owner/ImageViewer", releases, **kwargs)
+        expected = {"index.html", "zh-CN/index.html", "logo.svg", "style.css",
+                    "main.js", "landscape.css", "gallery.js"}
+        expected.update(f"media/{name}{suffix}.webp" for name in build.RIDGES
+                        for suffix in ("", "-thumb"))
+        expected.update(f"media/{shot}-{locale}{suffix}.webp" for shot, _ in build.SHOTS
+                        for locale in ("en", "zh") for suffix in ("", "-small"))
+        published = {p.relative_to(self.out).as_posix() for p in self.out.rglob("*") if p.is_file()}
+        self.assertEqual(published, expected)
+        for lang in ("", "zh-CN"):
+            page = self.out / lang / "index.html"
+            source = page.read_text("utf-8")
+            links = Links()
+            links.feed(source)
+            self.assertTrue(links.ids.issuperset(links.targets))
+            for url in links.urls:
+                if url.startswith("#"):
+                    self.assertIn(url[1:], links.ids)
+                elif url.startswith("https://"):
+                    self.assertEqual(urlparse(url).netloc, "github.com")
+                    repo = "https://github.com/test-owner/ImageViewer"
+                    self.assertTrue(url == repo or url.startswith(repo + "/"), url)
+                else:
+                    self.assertFalse(urlparse(url).scheme)
+                    self.assertFalse(url.startswith("/"))
+                    self.assertTrue((page.parent / url).is_file(), url)
+            yield source
+
+    def test_unreleased(self):
+        broken = release("v2.0.0")
+        broken["assets"][1]["state"] = "starter"
+        empty = release("v2.2.0")
+        empty["assets"][0]["size"] = 0
+        releases = [broken, empty, release("v3.0.0", prerelease=True),
+                    release("v4.0.0", draft=True), release("v5.0.0-beta"), release("v1.0.0/../bad")]
+        for page in self.pages(releases):
+            self.assertNotIn("/releases/download/", page)
+            self.assertIn("blob/main/BUILD.md", page)
+
+    def test_stable_downloads(self):
+        current = release("v1.10.0")
+        current["assets"][0]["browser_download_url"] = "https://invalid.example/test"
+        releases = [current, release("v1.9.0"), release("v2.0.0", assets=[])]
+        for page in self.pages(releases):
+            self.assertNotIn("invalid.example", page)
+            for filename in build.files("v1.10.0") + ["SHA256SUMS.txt"]:
+                self.assertIn("/releases/download/v1.10.0/" + filename, page)
+
+    def test_local_downloads(self):
+        with self.assertRaises(FileNotFoundError):
+            build.build(self.out, "test-owner/ImageViewer", [], local=True)
+        for name in build.files(build.VERSION):
+            (self.out.parent / name).write_bytes(b"local")
+        for page in self.pages([], local=True):
+            self.assertNotIn("/releases/download/", page)
+            self.assertIn("../BlinkView-", page)
+
+    def test_locale_structure(self):
+        def read(code):
+            return json.loads((build.SITE / f"{code}.json").read_text("utf-8"))
+
+        english, chinese = read("en"), read("zh")
+        self.assertEqual(english.keys(), chinese.keys())
+        for key in ("chapters", "samples", "units", "photos"):
+            self.assertEqual(len(english[key]), len(chinese[key]))
+
+    def test_local_manifest_matches_version(self):
+        versioned = f"BlinkView-{build.VERSION}-SHA256SUMS.txt"
+        for name in build.files(build.VERSION) + ["SHA256SUMS.txt", versioned]:
+            (self.out.parent / name).write_bytes(b"local")
+        for page in self.pages([], local=True):
+            self.assertIn("/" + versioned, page)
+            self.assertNotIn("/SHA256SUMS.txt", page)
+
+
+if __name__ == "__main__":
+    unittest.main()

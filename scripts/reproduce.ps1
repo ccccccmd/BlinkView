@@ -1,0 +1,74 @@
+# Rebuild a release from a clean Git export using the Rust GNU host and Zig.
+param(
+    [Parameter(Mandatory=$true)][int64]$Epoch,
+    [string]$Zig='zig.exe',
+    [string]$Archive,
+    [string]$SevenZip="$env:ProgramFiles\7-Zip\7z.exe",
+    [string]$ExpectedSha256,
+    [switch]$Offline,
+    [switch]$Check
+)
+$ErrorActionPreference='Stop'
+$settings=@('PATH','BLINKVIEW_ZIG','CC_x86_64_pc_windows_gnu','AR_x86_64_pc_windows_gnu',
+            'SOURCE_DATE_EPOCH','CARGO_ENCODED_RUSTFLAGS')
+$old=@{}
+foreach ($key in $settings) {
+    $old[$key]=[Environment]::GetEnvironmentVariable($key,'Process')
+}
+Push-Location (Join-Path $PSScriptRoot '..')
+try {
+    $env:BLINKVIEW_ZIG=(Get-Command $Zig -CommandType Application).Source
+    $env:SOURCE_DATE_EPOCH=$Epoch.ToString()
+    $sysroot=(& rustc --print sysroot)
+    if ($LASTEXITCODE) { throw 'Missing Rust compiler' }
+    # Panic locations in dependencies may retain the local user profile even
+    # when symbols are stripped. Use virtual roots, including paths with spaces.
+    $cargoHome=if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+    $cargoHome=[IO.Path]::GetFullPath($cargoHome).TrimEnd('\')
+    $project=(Get-Location).Path
+    $env:CARGO_ENCODED_RUSTFLAGS=@(
+        "--remap-path-prefix=$project=/blinkview",
+        "--remap-path-prefix=$sysroot=/rust",
+        "--remap-path-prefix=$cargoHome=/cargo"
+    ) -join [char]31
+    $binutils=Join-Path $sysroot 'lib\rustlib\x86_64-pc-windows-gnu\bin\self-contained'
+    $adapters=(New-Item -ItemType Directory -Force -Path '.local\build-tools').FullName
+    $env:PATH="$adapters;$binutils;$env:PATH"
+    $env:CC_x86_64_pc_windows_gnu=Join-Path $adapters 'zig-cc.exe'
+    $env:AR_x86_64_pc_windows_gnu=Join-Path $adapters 'zig-ar.exe'
+    & rustc --edition=2024 scripts/zig_driver.rs -o $env:CC_x86_64_pc_windows_gnu
+    if ($LASTEXITCODE) { throw 'Zig driver build failed' }
+    foreach ($name in 'zig-ar.exe','as.exe') {
+        Copy-Item -LiteralPath $env:CC_x86_64_pc_windows_gnu -Destination (Join-Path $adapters $name)
+    }
+    # GNU dlltool resolves as.exe next to its own executable. Keep both in the
+    # temporary project folder so the installed toolchain remains untouched.
+    Copy-Item -LiteralPath (Join-Path $binutils 'dlltool.exe') -Destination $adapters
+    if ($Offline -and !$Archive) {
+        $Archive=(Resolve-Path -LiteralPath '.local\libjpeg-turbo-3.2.2-gcc-x64.exe').Path
+    }
+    & .\scripts\prepare.ps1 -Zig $env:BLINKVIEW_ZIG -Archive $Archive -SevenZip $SevenZip
+    $flags=@('--release','--locked')
+    if ($Offline) { $flags+='--offline' }
+    if ($Check) {
+        & cargo fmt --all -- --check
+        if ($LASTEXITCODE) { throw 'Formatting check failed' }
+        & cargo clippy @flags --all-targets -- -D warnings
+        if ($LASTEXITCODE) { throw 'Clippy failed' }
+    }
+    & cargo test @flags
+    if ($LASTEXITCODE) { throw 'Release tests failed' }
+    & cargo build @flags
+    if ($LASTEXITCODE) { throw 'Release build failed' }
+    $target=if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
+    $digest=Get-FileHash -LiteralPath (Join-Path $target 'release\BlinkView.exe') -Algorithm SHA256
+    if ($ExpectedSha256 -and $digest.Hash -ne $ExpectedSha256) {
+        throw "Binary checksum differs: $($digest.Hash)"
+    }
+    $digest
+} finally {
+    foreach ($key in $settings) {
+        [Environment]::SetEnvironmentVariable($key,$old[$key],'Process')
+    }
+    Pop-Location
+}

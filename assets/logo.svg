@@ -1,0 +1,29 @@
+<svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="sky" x1=".6" y1="0" x2=".37" y2="1">
+      <stop stop-color="#1145D2"/>
+      <stop offset="1" stop-color="#2689FC"/>
+    </linearGradient>
+    <linearGradient id="snow" x1=".2" y1=".1" x2=".8" y2=".88">
+      <stop stop-color="#E6FFFF"/>
+      <stop offset=".44" stop-color="#8AEFFF"/>
+      <stop offset="1" stop-color="#2FC8F8"/>
+    </linearGradient>
+    <linearGradient id="east" x1=".25" y1=".05" x2=".6" y2="1">
+      <stop stop-color="#0AE5F5"/>
+      <stop offset="1" stop-color="#039FF5"/>
+    </linearGradient>
+    <linearGradient id="ridge" x1=".25" y1="0" x2=".8" y2=".87">
+      <stop stop-color="#1266F8"/>
+      <stop offset="1" stop-color="#0A33BB"/>
+    </linearGradient>
+    <clipPath id="frame"><rect x="1.5" y="4" width="29" height="24" rx="5.2"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#sky)" d="M0 2H32V30H0Z"/>
+    <circle cx="24" cy="10.25" r="2.45" fill="#F7FEFF"/>
+    <path fill="url(#snow)" d="M0 24.3C5.7 19.7 7.9 16.3 11.23 12.62Q12.45 11.18 13.72 12.4L26 24 17 31H0Z"/>
+    <path fill="url(#east)" d="M12.63 11.88Q13.23 11.93 13.72 12.4C18.19 16.5 20.08 18.67 26 22.5L18.2 27Z"/>
+    <path fill="url(#ridge)" d="M1 30Q20 21.53 32 20.3V31H1Z"/>
+  </g>
+</svg>

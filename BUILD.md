@@ -1,0 +1,45 @@
+# Build on Windows · 在 Windows 上构建
+
+Use a clean checkout on Windows 11 x64. The viewer uses the Rust GNU target. Node.js, Chromium and Python run at build time only.
+
+请在 Windows 11 x64 的全新检出目录里操作。项目使用 GNU 工具链。Node.js、Chromium 和 Python 只用于构建，不随查看器运行。
+
+## Prerequisites · 准备
+
+- [rustup](https://rustup.rs/) with the x86-64 GNU host, rustfmt and Clippy
+- [PowerShell 7](https://github.com/PowerShell/PowerShell), [Python 3.12](https://www.python.org/), [Node.js 22](https://nodejs.org/) with npm, curl and [7-Zip](https://www.7-zip.org/)
+- A working internet connection for the first build. 首次构建需要联网。
+
+From the repository root in PowerShell 7, run the same checks as CI. 在仓库根目录用 PowerShell 7 执行以下命令。
+
+~~~powershell
+$env:RUSTUP_TOOLCHAIN = '1.101.0-x86_64-pc-windows-gnu'
+rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rustfmt --component clippy
+.\scripts\windows.ps1 -Check
+~~~
+
+| Output · 输出 | Contents · 用途 |
+| --- | --- |
+| `target/release/BlinkView.exe` | Viewer · 单文件程序 |
+| `dist/BlinkView-v*-win-x64-Setup.exe` | Interactive installer · 安装向导 |
+| `dist/BlinkView-v*-win-x64.zip` | Portable app, guides and notices · 便携版、使用说明和许可文件 |
+| `dist/SHA256SUMS.txt` | Checksums for both packages · 两个包的校验值 |
+
+`-Check` adds rustfmt, Clippy and four setup lifecycle tests. The tests compile a separate installer that redirects both scopes into temporary directories and disposable HKCU keys. They do not exercise a real administrator consent prompt or write system-wide associations. For interactive verification see [bench](bench/README.md).
+
+`-Check` 额外运行格式检查、Clippy 和四组安装测试。测试版把两种安装范围都映射到临时目录和临时 HKCU 子键。真实 UAC 确认与系统级关联需要在可还原的 Windows 测试环境中另行验证。窗口操作测试见 [bench](bench/README.md)。
+
+## Rebuilds · 重复构建
+
+The build downloads Zig 0.14.1, libjpeg-turbo 3.2.2, the Rust 1.101.0 target archive for its notices and NSIS 3.13. [windows.ps1](scripts/windows.ps1) verifies SHA-256 before extracting them into ignored directories. It also installs the locked playwright-core under `scripts` and a local Chromium for rasterizing the SVG icon and creating test images. The Rust dependencies are pinned by `Cargo.lock`.
+
+构建脚本下载并校验工具和依赖，只解包到本地目录。已有 Playwright 和 Chromium 时可将 `$env:PWCORE` 指向 `playwright-core` 模块目录。7-Zip 不在默认位置时传入 `-SevenZip`。
+
+- Pass `-ToolCache` to share the four verified downloads across builds. With these files, Cargo packages, Playwright and Chromium available locally, pass `-Offline`.
+- `scripts/reproduce.ps1` sets a release epoch and remaps build paths. The JPEG bridge, Windows resources and test fixtures are regenerated. Keep private files out of `tests/samples/`. To compare the executable with a known hash, use `-ExpectedSha256`.
+- The packagers protect existing outputs with different hashes. Before a new build of the same version, move old packages to another folder or use a fresh checkout.
+- Do not distribute the generated installer as a signed binary unless a maintainer has signed it.
+
+使用 `-ToolCache` 可以复用四个已校验的下载文件。Cargo、Playwright 和浏览器缓存齐全后可传入 `-Offline`。构建会重新生成 `tests/samples/` 里的样片，请将自己的图片另存。打包脚本不会覆盖已有的同名异值文件。同一版本重新打包时，请先移走旧产物或使用新的构建目录。
+
+For the bilingual site and deployment workflow see [Website](docs/website.md). 官网构建与部署见[网站说明](docs/website.md)。

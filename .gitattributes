@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.a binary
+*.bin binary
+*.o binary
+*.ico binary
+*.rgba binary
+*.jpg binary
+*.png binary
+*.webp binary
+third_party/** -text

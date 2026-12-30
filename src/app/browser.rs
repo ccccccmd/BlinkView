@@ -1,0 +1,360 @@
+use super::*;
+use crate::language::tr;
+impl App {
+    /// The single-file startup request already runs in parallel with window creation.
+    pub fn initial(&mut self, files: Vec<PathBuf>) {
+        if !files.is_empty() {
+            self.set_selection(files);
+            self.pending = Some(Kind::Open);
+            self.timer(LOAD_HINT, 180);
+            self.layout();
+        }
+    }
+    fn set_selection(&mut self, files: Vec<PathBuf>) {
+        self.need_scan = true;
+        self.scanning = true;
+        self.explicit_selection = files.len() > 1;
+        if self.explicit_selection {
+            self.files = vec![files[0].clone()];
+            self.selection = Some(files);
+        } else {
+            self.files = files;
+            self.selection = None;
+        }
+    }
+    pub(super) fn reload(&mut self) {
+        if self.explicit_selection {
+            // Keep F5 inside a selection, including files from multiple directories.
+            self.cache.clear();
+            self.thumbs.clear();
+            self.start(self.current, self.turns);
+        } else if let Some(p) = self.files.get(self.current) {
+            self.open(vec![p.clone()])
+        }
+    }
+    pub fn open(&mut self, files: Vec<PathBuf>) {
+        if files.is_empty() {
+            return;
+        }
+        self.workers.invalidate();
+        self.workers.cancel_album();
+        self.cache.clear();
+        self.thumbs.clear();
+        self.scroll = None;
+        self.flipped = false;
+        self.displayed = None;
+        self.fault = None;
+        self.tile = None;
+        self.remember(None);
+        self.view = None;
+        self.info = false;
+        self.reading = false;
+        self.target = 0;
+        self.current = 0;
+        self.turns = 0;
+        self.wanted_turns = 0;
+        self.help = false;
+        self.queued = 0;
+        self.toast = None;
+        self.drag = None;
+        self.pressed = None;
+        self.set_selection(files);
+        self.start(0, 0);
+    }
+    pub(super) fn start(&mut self, index: usize, turns: u8) {
+        if index >= self.files.len() {
+            return;
+        }
+        if self.changed {
+            self.metrics.next()
+        }
+        self.stop(REFINE);
+        self.stop(IDLE);
+        self.stop(TRIM);
+        self.pending = Some(Kind::Open);
+        self.target = index;
+        self.wanted_turns = turns;
+        self.last_tile = None;
+        self.load_hint = false;
+        self.toast = None;
+        let path = self.files[index].clone();
+        if turns == 0
+            && let Some(f) = self.cache.take(&path)
+        {
+            self.workers.invalidate();
+            self.commit(Some(f), None, turns);
+            return;
+        }
+        self.timer(LOAD_HINT, 180);
+        let goal = Goal::Fit(self.layout.port.size());
+        let mut job = Job::new(&path, turns, Kind::Open, goal);
+        if index == self.current && turns == (self.turns + 1) % 4 {
+            // Reuse an immutable fit buffer. The worker creates the new orientation
+            // while the UI can still paint the old frame or cancel this request.
+            job.rotate = self
+                .displayed
+                .as_ref()
+                .filter(|f| !f.partial && f.area == f.src.bounds())
+                .cloned();
+        }
+        self.workers.focus(job);
+        if self.displayed.is_none() {
+            self.layout();
+            self.redraw()
+        }
+    }
+    pub fn navigate(&mut self, delta: i32) {
+        if self.files.is_empty() {
+            return;
+        }
+        if self.scanning {
+            self.queued = self.queued.saturating_add(delta);
+            self.hint(tr("正在读取同目录图片", "Reading folder…"));
+            return;
+        }
+        let next =
+            (self.target as i64 + delta as i64).clamp(0, self.files.len() as i64 - 1) as usize;
+        if next == self.target {
+            self.hint(if delta < 0 {
+                tr("已经是第一张", "First image")
+            } else {
+                tr("已经是最后一张", "Last image")
+            });
+            return;
+        }
+        self.pick(next)
+    }
+    pub(super) fn pick(&mut self, i: usize) {
+        if i >= self.files.len() {
+            return;
+        }
+        if i == self.current && self.pending != Some(Kind::Open) && self.fault.is_none() {
+            return;
+        }
+        self.direction = if i >= self.target { 1 } else { -1 };
+        self.flipped = true;
+        self.scroll = None;
+        if i == self.current
+            && self.displayed.as_ref().is_some_and(|p| !p.partial)
+            && self.wanted_turns == self.turns
+        {
+            self.workers.invalidate();
+            self.pending = None;
+            self.target = i;
+            self.load_hint = false;
+            self.timer(IDLE, 200);
+            self.layout();
+            self.redraw();
+            return;
+        }
+        self.start(i, 0)
+    }
+    fn commit(&mut self, next: Option<Frame>, err: Option<Failure>, turns: u8) {
+        let partial = next.as_ref().is_some_and(|f| f.partial);
+        let upgrade = self
+            .displayed
+            .as_ref()
+            .is_some_and(|im| im.partial && next.as_ref().is_some_and(|f| im.src == f.src))
+            && self.current == self.target
+            && self.turns == turns;
+        if let Some(prev) = self.displayed.take()
+            && self.current != self.target
+            && self.turns == 0
+            && !prev.partial
+            && let Ok(owned) = Arc::try_unwrap(prev)
+        {
+            self.cache.put(self.files[self.current].clone(), owned)
+        }
+        self.stop(LOAD_HINT);
+        self.load_hint = false;
+        self.current = self.target;
+        self.turns = turns;
+        self.displayed = next.map(Arc::new);
+        self.fault = err;
+        self.pending = if partial { Some(Kind::Open) } else { None };
+        if !upgrade || self.fault.is_some() {
+            self.view = None;
+            self.tile = None;
+            self.remember(None);
+            self.drag = None
+        }
+        self.changed = true;
+        self.tools = true;
+        self.layout();
+        if let Some(f) = &self.displayed
+            && self.view.is_none()
+        {
+            self.view = Some(View::new(self.layout.port, f.src, self.reading))
+        }
+        if !upgrade {
+            let title = format!("{}  —  BlinkView", self.filename(self.current));
+            unsafe {
+                SetWindowTextW(self.hwnd, crate::shell::wide(&title).as_ptr());
+            }
+        }
+        self.mark = Some(if err.is_some() {
+            "error"
+        } else if partial {
+            "preview"
+        } else {
+            "image"
+        });
+        self.trace(if partial {
+            "preview_ready"
+        } else {
+            "pixels_ready"
+        });
+        self.timer(HIDE, 2300);
+        if !partial {
+            self.timer(REFINE, 115);
+            self.timer(IDLE, 210);
+            self.timer(TRIM, 12000);
+            if self.metrics.active {
+                self.timer(STATS, 800);
+            }
+        }
+        self.redraw()
+    }
+    pub fn accept(&mut self) {
+        while let Some(a) = self.workers.next() {
+            match a {
+                Answer::Album { items, start, .. } => {
+                    self.scanning = false;
+                    self.files = items;
+                    self.current = start;
+                    self.target = start;
+                    self.layout();
+                    self.redraw();
+                    self.trace("directory");
+                    let queued = mem::take(&mut self.queued);
+                    if queued != 0 {
+                        self.navigate(queued)
+                    } else if self.film {
+                        self.timer(IDLE, 80)
+                    }
+                }
+                Answer::Loaded { job, frame, .. } => match job.kind {
+                    Kind::Open => {
+                        if self.files.get(self.target) != Some(&job.path) {
+                            continue;
+                        }
+                        match frame {
+                            Ok(pic) => self.commit(Some(pic), None, job.turns),
+                            Err(fail) => self.commit(None, Some(fail), job.turns),
+                        }
+                    }
+                    Kind::Tile => {
+                        self.stop(LOAD_HINT);
+                        self.load_hint = false;
+                        self.pending = None;
+                        if let Ok(frame) = frame {
+                            if self
+                                .displayed
+                                .as_ref()
+                                .is_some_and(|im| im.src == frame.src)
+                            {
+                                self.use_detail(frame);
+                                self.mark = Some("detail");
+                                self.redraw()
+                            }
+                        } else {
+                            self.hint(tr(
+                                "无法加载更清晰的细节，保留当前预览",
+                                "Detail unavailable. Showing preview.",
+                            ))
+                        }
+                        self.timer(IDLE, 160);
+                    }
+                    Kind::Copy => {
+                        self.pending = None;
+                        let ok =
+                            frame.is_ok_and(|f| crate::shell::copy_image(self.hwnd, &f.bitmap));
+                        self.hint(if ok {
+                            tr("已复制当前图片", "Image copied")
+                        } else {
+                            tr(
+                                "复制失败，图片过大或剪贴板正忙",
+                                "Image too large or clipboard busy",
+                            )
+                        });
+                        self.timer(REFINE, 90);
+                        self.timer(IDLE, 200);
+                    }
+                    Kind::Thumb => {
+                        if self.film
+                            && let Ok(f) = frame
+                        {
+                            self.thumbs.put(job.path, f);
+                            self.redraw_part(self.layout.film)
+                        }
+                    }
+                    Kind::Prefetch => {
+                        if let Ok(f) = frame
+                            && self.files.get(self.current) != Some(&job.path)
+                        {
+                            self.cache.put(job.path, f);
+                            self.trace("prefetch")
+                        }
+                    }
+                },
+            }
+        }
+    }
+    pub(super) fn prefetch(&mut self) {
+        if self.pending.is_some() || self.scanning || self.files.is_empty() {
+            return;
+        }
+        let mut jobs = Vec::new();
+        if self.film && self.layout.film.h > 0 {
+            let first = self.layout.first;
+            let to = (first + self.layout.slots).min(self.files.len());
+            for i in first..to {
+                if (i != self.current || self.displayed.is_none())
+                    && self.thumbs.get(&self.files[i]).is_none()
+                {
+                    jobs.push(Job::new(
+                        &self.files[i],
+                        0,
+                        Kind::Thumb,
+                        Goal::Thumb(Size::new(184, 132)),
+                    ));
+                }
+            }
+        }
+        if self.flipped
+            && !self.reading
+            && self.displayed.is_some()
+            && self.view.is_some_and(|v| v.mode == Mode::Fit)
+        {
+            let next = (self.current as i64 + self.direction as i64) as usize;
+            if let Some(path) = self.files.get(next)
+                && self.cache.get(path).is_none()
+            {
+                jobs.push(Job::new(
+                    path,
+                    0,
+                    Kind::Prefetch,
+                    Goal::Warm(self.layout.port.size()),
+                ));
+            }
+        }
+        self.workers.idle(jobs)
+    }
+    pub fn trim(&mut self, minimized: bool) {
+        self.gpu = None;
+        self.remember(None);
+        self.cache.clear();
+        if !self.film || minimized {
+            self.thumbs.clear()
+        }
+        if minimized {
+            self.symbols = Symbols::default();
+            self.tile = None;
+            self.last_tile = None;
+        }
+        if self.pending.is_none() {
+            self.workers.invalidate();
+        }
+        self.trace("trim")
+    }
+}

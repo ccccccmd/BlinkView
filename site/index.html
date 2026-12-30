@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="$lang" data-type="software" data-radius="soft" data-buttons="arrow" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BlinkView · $title</title>
+<meta name="description" content="$description">
+<meta name="page-type" content="software">
+<meta name="theme-color" content="#131d32">
+<meta property="og:type" content="website">
+<meta property="og:title" content="BlinkView · $title">
+<meta property="og:description" content="$description">
+<meta property="og:image" content="$social">
+<link rel="alternate" hreflang="zh-CN" href="${base}zh-CN/index.html">
+<link rel="alternate" hreflang="en" href="${base}index.html">
+<link rel="icon" href="${base}logo.svg" type="image/svg+xml">
+<link rel="preload" href="${base}media/alpine.webp" as="image" fetchpriority="high">
+<link rel="stylesheet" href="${base}style.css">
+<link rel="stylesheet" href="${base}landscape.css">
+<script>document.documentElement.classList.add('m-enter')</script>
+<script src="${base}main.js" defer></script>
+<script src="${base}gallery.js" defer></script>
+</head>
+<body id="top">
+<a class="skip" href="#content">$skip</a>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="windows" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M2 2h9.3v9.3H2zm10.7 0H22v9.3h-9.3zM2 12.7h9.3V22H2zm10.7 0H22V22h-9.3z"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/><path d="M3 12h18M12 2.7c-5.5 5.2-5.5 13.4 0 18.6 5.5-5.2 5.5-13.4 0-18.6Z"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+  <symbol id="box" viewBox="0 0 24 24"><path d="M3 6.8 12 2l9 4.8V17l-9 5-9-5Zm0 0 9 5 9-5M12 12v10M7.5 4.4l9 5v4"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 19V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v2H6l-3 9q0 1 1 1h15q1 0 1.5-1L23 10h-2"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+</svg>
+<header class="nav">
+  <div class="wrap nav__bar">
+    <a class="brand" href="#top"><img src="${base}logo.svg" alt="" width="36" height="36">BlinkView</a>
+    <nav class="nav__links" id="navigation" aria-label="$navigation">
+      <a href="#features">$features</a><a href="#performance">$performance</a><a href="#install">$install</a>
+    </nav>
+    <div class="nav__tools">
+      <a class="locale" href="$alternate" lang="$other" hreflang="$other"><svg aria-hidden="true"><use href="#globe"/></svg>$language</a>
+      <a class="github" href="$repo">GitHub<svg aria-hidden="true"><use href="#out"/></svg></a>
+      <button id="menu" aria-label="$navigation" aria-controls="navigation" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18"/></svg></button>
+    </div>
+  </div>
+</header>
+<main id="content">
+  <section class="hero" data-enter aria-labelledby="hero-h">
+    <div class="landscapes" aria-hidden="true">$landscapes</div>
+    <div class="wrap">
+      <h1 class="wordmark" id="hero-h">
+        <span class="sr">BlinkView · $title</span>
+        <svg viewBox="0 -2 569 101" aria-hidden="true" fill-rule="evenodd">
+          <path d="M2 4H40C59 4 71 13 71 28Q71 43 58 48C70 52 75 59 75 70C75 87 63 96 43 96H2ZM22 20V41H39C47 41 51 37 51 30S46 20 38 20ZM22 56V80H41C50 80 55 76 55 68S50 56 41 56Z"/>
+          <path d="M82 3H101V96H82ZM110 27H129V96H110Z"/><circle cx="119.5" cy="10" r="10.4"/>
+          <path d="M138 27H156V37C160 30 168 25 178 25C194 25 204 36 204 53V96H185V57C185 46 180 41 172 41C162 41 157 48 157 58V96H138Z"/>
+          <path d="M213 3H232V55L256 27H279L252 56L281 96H258L239 69L232 77V96H213Z"/>
+          <path d="M273 4H295L318 74L341 4H362L329 96H306Z"/>
+          <path d="M366 27H385V96H366Z"/><circle cx="375.5" cy="10" r="10.4"/>
+          <path d="M411 67C412 78 418 83 428 83C435 83 440 80 442 75H460C457 89 444 98 427 98C406 98 392 84 392 62C392 40 407 25 427 25C449 25 461 40 461 62V67ZM411 54H442C441 45 436 40 427 40C419 40 413 45 411 54Z"/>
+          <path d="M461 27H481L493 74L505 27H524L537 74L549 27H568L547 96H527L514 52L502 96H482Z"/>
+        </svg>
+      </h1>
+      <div class="hero__base">
+        <div class="actions">
+          <p class="hero__lead">$headline</p>
+          <div class="btn-row">
+            <a class="btn btn--primary" href="$download_link"><svg aria-hidden="true"><use href="#$action_icon"/></svg>$action</a>
+            <a class="btn btn--secondary" href="$portable_link">$portable<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          </div>
+          <p class="release">$info</p>
+        </div>
+        <div class="reel" role="group" aria-label="$gallery">
+          <div class="thumbs">$thumbs</div>
+          <div class="caption">
+            <p aria-live="polite" aria-atomic="true"><span class="counter">01 / 03</span><span class="file">$first_name</span></p>
+            <button aria-label="$previous" class="prev"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+            <button aria-label="$next" class="next"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="tour inv" id="features" aria-labelledby="tour-h">
+    <div class="wrap">
+      <h2 id="tour-h">$tour</h2>
+      <p class="intro">$lead</p>
+      <div class="guide">
+        <div class="chapters" role="tablist" aria-label="$features" aria-orientation="vertical">
+          $chapters
+        </div>
+        <div class="stage">$frames</div>
+      </div>
+    </div>
+  </section>
+  <section id="performance" aria-labelledby="speed-h">
+    <div class="wrap">
+      <h2 id="speed-h">$speed</h2>
+      <div class="results">
+        <div class="context">
+          <p>$explain</p>
+          <p class="notes">$hardware</p>
+          <details><summary>$method</summary><p>$conditions</p><p>$memory</p></details>
+        </div>
+        <figure class="chart" aria-labelledby="unit">
+          <div class="switch" role="group" aria-label="$performance">
+            <button data-metric="0" aria-pressed="true">$first</button>
+            <button data-metric="1" aria-pressed="false">$full</button>
+            <button data-metric="2" aria-pressed="false">$private</button>
+          </div>
+          <figcaption id="unit" aria-live="polite" data-metrics="$units">$unit</figcaption>
+          <ul class="rows">$rows</ul>
+        </figure>
+      </div>
+    </div>
+  </section>
+  <section id="install" aria-labelledby="install-h">
+    <div class="wrap">
+      <h2 id="install-h">$start</h2>
+      <div class="options">
+        <div>
+          <h3><svg aria-hidden="true"><use href="#box"/></svg>$installer</h3><p>$setup_note</p>
+          <a class="btn btn--primary" href="$download_link"><svg aria-hidden="true"><use href="#$action_icon"/></svg>$action</a>
+        </div>
+        <div>
+          <h3><svg aria-hidden="true"><use href="#folder"/></svg>$zip</h3><p>$zip_note</p>
+          <a class="btn btn--secondary" href="$portable_link">$portable<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        </div>
+      </div>
+      <div class="qa">
+        <details><summary>$formats_q</summary><p>$formats_a</p></details>
+        <details><summary>$defaults_q</summary><p>$defaults_a</p></details>
+        <details><summary>$safety_q</summary><p>$safety_a $hash_link</p></details>
+        <details><summary>$language_q</summary><p>$language_a</p></details>
+        <details><summary>$credits_q</summary><p>$credits</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="closing footer">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="${base}logo.svg" loading="lazy" alt="" width="30" height="30">BlinkView</a>
+    <nav aria-label="$project">
+      <a href="$repo">GitHub</a><a href="$manual">$usage</a><a href="$notes">$changes</a>
+      <a href="$contributing">$contribute</a><a href="$license">Apache 2.0</a>
+    </nav>
+  </div>
+</footer>
+<dialog id="preview" aria-label="$preview">
+  <button class="close" aria-label="$close" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+  <button class="magnify" aria-label="$zoom" aria-pressed="false"><img loading="lazy" alt=""></button>
+</dialog>
+</body>
+</html>
