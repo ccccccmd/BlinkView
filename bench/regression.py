@@ -47,7 +47,7 @@ def measure(series, candidate, q=50):
     return dict(values=stats, best=best, delta=delta, verdict=verdict)
 
 
-def validate(rows, labels, runs, samples):
+def validate(rows, labels, runs, samples, *, desktop='isolated'):
     """Require the same cases, repeats, sample bytes and viewport in every build."""
     expected = {(k, str(i), case) for k in labels for i in range(1, runs+1) for case in samples}
     actual = [(r['label'], r['run'], r.get('sample', r.get('action', 'stress'))) for r in rows]
@@ -58,8 +58,13 @@ def validate(rows, labels, runs, samples):
     for r in rows:
         if 'sample' in r and samples[r['sample']] != r['sha256']:
             raise ValueError('different sample bytes')
-        if r.get('desktop', 'isolated') != 'isolated' or r.get('gpu', '0') != '0':
-            raise ValueError('expected isolated desktop and default GDI renderer')
+        # Before v1.1.3 the stress tool could only run offscreen and omitted
+        # this column. Older data must never be treated as visible rendering.
+        legacy = 'offscreen' if 'files' in r else 'isolated'
+        if (desktop not in ('offscreen', 'isolated') or
+                (desktop == 'offscreen' and 'files' not in r) or
+                r.get('desktop', legacy) != desktop or r.get('gpu', '0') != '0'):
+            raise ValueError('different desktop placement or renderer')
         if 'files' in r and (r['files'], r['steps']) != ('10000', '500'):
             raise ValueError('stress workload changed')
 
@@ -75,7 +80,8 @@ def check(folder):
         with (folder/(name+'.csv')).open(encoding='utf8', newline='') as f:
             rows = list(csv.DictReader(f))
         runs = meta['counts'][name]
-        validate(rows, labels, runs, samples)
+        placement = meta.get('stress_desktop', 'offscreen') if name == 'stress' else 'isolated'
+        validate(rows, labels, runs, samples, desktop=placement)
         dimensions.add((rows[0]['width'], rows[0]['height']))
         if len(dimensions) != 1:
             raise ValueError('different window sizes across passes')

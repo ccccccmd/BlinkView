@@ -14,9 +14,17 @@ BlinkView 用一个 Windows 原生窗口打开本地图片。首图不等目录�
 
 窗口线程持有选图、缩放和布局状态。工作线程解码后把任务编号和结果交回窗口。迟到的结果不能覆盖较新的选择。第一张图提交绘制后再整理相邻文件。JPEG、WebP 分别使用 libjpeg-turbo 和 libwebp，其他兼容格式交给系统。默认使用 GDI，也可以切换到 Direct2D。
 
+[PNG detection](../src/header.rs) uses the file signature. Up to 8 KiB, the WIC stream can borrow the header reader's bytes for the duration of the decode. Larger files use a file stream. If direct PNG initialization fails, fall back to normal WIC discovery.
+
+按文件签名识别 PNG。文件不超过 8 KiB 时，WIC 在解码期间复用已读取的字节，较大的文件使用文件流。直接初始化 PNG 解码器失败时，交由 WIC 自动选择。
+
 [Wheel input](../src/app/input.rs) requests missing detail on the first step. When requests arrive less than 80 ms apart, defer the next decode by 36 ms for zoom or 24 ms for reading. Keep a pending tile when it already covers the viewport. Releasing the drag or losing capture requests the final region. Skip invalidation if a pan stops at an edge.
 
 滚轮首次需要补细节时立即解码，间隔小于 80 ms 的连续请求会合并，缩放等待 36 ms，阅读等待 24 ms。已有请求覆盖当前视口时继续使用它。松开鼠标或失去捕获后立即请求最终区域，拖到边界后位置不变就不重绘。
+
+On entering fit width, GDI can draw the navigation panel while the worker decodes the first tile. [First-page decoding](../src/codec.rs) keeps the full scaler grid for an upright PNG but copies only the visible rows and about a quarter page below them. Later tiles retain the usual half-page margin. A shorter first tile can require the next decode sooner.
+
+进入适宽模式时，GDI 可以在首屏解码期间绘制导航栏。对方向正常、符合尺寸限制的长 PNG，保持原有缩放比例，只复制可见区域和下方约四分之一屏，后续区域按原策略预留约半屏。首次向下滚动时可能更早请求下一段。
 
 [Horizontal scaling](../src/raster/horizontal.rs) uses SSE2 on x64 without an extra row buffer. The scalar tail and the four-pixel path use the same weights and rounding. Only known opaque WIC formats skip checkerboard compositing.
 
@@ -24,19 +32,19 @@ x64 下横向缩放用 SSE2 一次计算四个像素，尾部逐像素处理，�
 
 ## Preview and navigation · 预览与翻图
 
-When a progressive JPEG starts with an interleaved DC-only scan, the [virtual block callbacks](../codec/progressive.h) keep one coefficient per block and a small row window for the first component. Other components use zeroed pages from the start. libjpeg-turbo still decodes the image. Later scans expand rows of the first component as needed. Only the last forward, non-smoothed output pass can return the first 2 MiB of each plane once the read window passes it. Other scan layouts use the default memory manager.
+When a progressive JPEG starts with an interleaved DC-only scan, the [virtual block callbacks](../codec/progressive.h) keep one coefficient per block and a small row window for the first component. Other components use zeroed pages from the start. libjpeg-turbo still decodes the image. Later scans expand rows of the first component as needed. Only the last forward, non-smoothed output pass can return an already consumed prefix of each plane. The first component releases 2 MiB. Each dimension subsampled by at least two halves that threshold for the other components, down to 512 KiB for 4:2:0. Other scan layouts use the default memory manager.
 
-渐进式 JPEG 首次扫描覆盖全部分量且只含直流系数时，第一分量的每个块先保存一个系数，另留少量工作行。其余分量直接使用系统零页。后续扫描按需逐行展开第一分量。只有最后一次按顺序输出且关闭块平滑时，才在读完每个分量的前 2 MiB 后归还该段内存。其他扫描布局沿用 libjpeg-turbo 默认内存管理。
+渐进式 JPEG 首次扫描覆盖全部分量且只含直流系数时，第一分量的每个块先保存一个系数，另留少量工作行。其余分量直接使用系统零页。后续扫描按需逐行展开第一分量。只有最后一次按顺序输出且关闭块平滑时，才归还已经读过的前缀。第一分量的阈值是 2 MiB，其他分量每有一个方向的采样数减半，阈值也减半。4:2:0 的色度分量读完 512 KiB 即可释放该段内存。其他扫描布局沿用 libjpeg-turbo 默认内存管理。
 
-A folder scan stores one parent path and sorted names. An explicit selection keeps full paths from every folder. Both caches use positions in the current album. Opening another album invalidates pending work and clears the caches. Prefetch waits until sorting finishes.
+A folder scan stores one parent path and sorted names. For 256 or more names, the album keeps a single UTF-8 buffer with byte offsets when all names allow lossless conversion. Otherwise it retains the original Windows strings. An explicit selection keeps full paths from every folder. Both caches use positions in the current album. Opening another album invalidates pending work and clears the caches. Prefetch waits until sorting finishes.
 
-单目录只存一份父路径和排好序的文件名，跨目录多选保留完整路径。两类缓存以当前列表的序号为键。切换列表时取消旧任务并清空缓存，排序完成后才允许预取。
+单目录只存一份父路径和排好序的文件名。文件名达到 256 个时，用一段 UTF-8 文本和偏移量保存。只要有一个文件名无法无损转换，就保留所有原始系统字符串。跨目录多选保留完整路径。两类缓存以当前列表的序号为键。切换列表时取消旧任务并清空缓存，排序完成后才允许预取。
 
 ## Memory · 内存
 
-[Cache](../src/cache.rs) counts pixel bytes. Up to 16 neighboring frames and the previous reading region share 16 MiB. Visible thumbnails have a separate 4 MiB allowance. The current frame, active tile, temporary decoder storage and graphics resources are outside these budgets. A large progressive JPEG can require a substantial coefficient buffer. See [measurements](performance.md).
+[Cache](../src/cache.rs) counts pixel bytes. On a miss, make space for the outgoing unrotated frame before decoding its replacement. If the request is cancelled, a distant neighbor may need another decode. Up to 16 neighboring frames and the previous reading region share 16 MiB. Visible thumbnails have a separate 4 MiB allowance. Of that, [GDI filmstrip cells](../src/paint/film.rs) can use up to 256 KiB or 24 entries, whichever limit comes first. Match both the source bitmap ID and destination size. Closing the strip, changing albums or DPI, and idle trimming discard the cells. The current frame, active tile, temporary decoder storage and graphics resources are outside these budgets. A large progressive JPEG can require a substantial coefficient buffer. See [measurements](performance.md).
 
-最多 16 张相邻图片和上一次阅读区域共用 16 MiB，缩略图另有 4 MiB。这个预算只覆盖可淘汰的像素缓存。当前帧、正在显示的局部区域、解码缓冲和图形资源另算。渐进式 JPEG 的系数缓冲会抬高峰值。
+未命中缓存时，先为即将移入缓存的未旋转图片腾出空间，再解码目标图。中途取消时，较远的旧图可能需要重新解码。最多 16 张相邻图片和上一次阅读区域共用 16 MiB，缩略图另有 4 MiB，其中为 GDI 胶片格预留 256 KiB，最多 24 格。位图编号和目标尺寸同时匹配才复用。关闭胶片条、切换相册、改变 DPI 或空闲回收都会清空胶片格。这个预算只覆盖可淘汰的像素缓存。当前帧、正在显示的局部区域、解码缓冲和图形资源另算。渐进式 JPEG 的系数缓冲会抬高峰值。
 
 ## Local preferences · 本地设置
 

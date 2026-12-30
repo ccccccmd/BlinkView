@@ -33,6 +33,17 @@ class Measurements(unittest.TestCase):
             with self.assertRaises(ValueError):
                 measure(dict(base=self.rounds([3] * 5), new=self.rounds(invalid)), 'new')
 
+    def test_stress_placement_is_explicit_and_cannot_be_mixed(self):
+        a = dict(label='a', run='1', width='600', height='400', files='10000', steps='500')
+        b = dict(a, label='b')
+        args = (['a', 'b'], 1, ['stress'])
+        validate([a, b], *args, desktop='offscreen')
+        normal = [dict(r, desktop='isolated') for r in (a, b)]
+        validate(normal, *args)
+        for placement in ('isolated', 'offscreen'):
+            with self.assertRaises(ValueError):
+                validate([normal[0], b], *args, desktop=placement)
+
     def test_same_case_viewport_and_hash_required(self):
         row = dict(label='a', sample='x', sha256='hash', run='1', width='600', height='400')
         other = dict(row, label='b')

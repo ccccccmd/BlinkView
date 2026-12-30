@@ -24,6 +24,8 @@ def main():
     parser.add_argument('--motion-runs', type=int, default=12)
     parser.add_argument('--memory-runs', type=int, default=5)
     parser.add_argument('--stress-runs', type=int, default=5)
+    parser.add_argument('--offscreen-stress', action='store_true',
+                        help='reproduce the pre-1.1.3 offscreen directory benchmark')
     args = parser.parse_args()
     if min(args.runs, args.motion_runs, args.memory_runs, args.stress_runs) < 5:
         parser.error('each measurement needs at least five rounds')
@@ -36,6 +38,7 @@ def main():
     if len(set(p.name for p in samples)) != len(samples):
         parser.error('use distinct file names')
     meta = dict(candidate=labels[-1], baselines=labels[:-1],
+                stress_desktop='offscreen' if args.offscreen_stress else 'isolated',
                 binaries={k: hashlib.sha256(Path(v).read_bytes()).hexdigest() for k, v in cases},
                 samples={p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in samples},
                 counts=dict(startup=args.runs, memory=args.memory_runs,
@@ -55,7 +58,8 @@ def main():
     run('interaction', 'keyboard', '--trace-only', '--runs', '4', '--repeat', '8',
         '--samples', args.samples)
     from stress import compare
-    compare(cases, args.stress_runs, 10000, 500, args.out / 'stress.csv')
+    compare(cases, args.stress_runs, 10000, 500, args.out / 'stress.csv',
+            desktop=not args.offscreen_stress)
     return check(args.out)
 
 

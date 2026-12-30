@@ -94,10 +94,24 @@ def stress(exe, folder, count, steps):
                     flips_ms=elapsed, cache_mib=peak/MIB, idle_mib=current.private/MIB,
                     trim_mib=trim.private/MIB, peak_mib=trim.peak_private/MIB,
                     width=v.size[0], height=v.size[1], files=count, steps=steps,
+                    desktop="isolated" if Window.desktop else "offscreen",
                     gdi_delta=after[0]-before[0], user_delta=after[1]-before[1])
 
 
-def compare(cases, runs, count, steps, out=None):
+def compare(cases, runs, count, steps, out=None, *, desktop=False):
+    if not desktop:
+        return _compare(cases, runs, count, steps, out)
+    from desktop import isolated
+    previous = Window.desktop
+    with isolated() as name:
+        Window.desktop = name
+        try:
+            return _compare(cases, runs, count, steps, out)
+        finally:
+            Window.desktop = previous
+
+
+def _compare(cases, runs, count, steps, out):
     rows = []
     with tempfile.TemporaryDirectory(prefix='BlinkView-Stress-') as d:
         make_album(Path(d), count)
@@ -118,6 +132,7 @@ def compare(cases, runs, count, steps, out=None):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('exe')
+    parser.add_argument('--desktop', action='store_true', help='normal window on an isolated desktop')
     parser.add_argument('--baseline', help='optional comparison executable with the same cache limit')
     parser.add_argument('--runs', type=int, default=1)
     parser.add_argument('--count', type=int, default=10000)
@@ -128,4 +143,4 @@ if __name__ == '__main__':
     cases = [('candidate', args.exe)]
     if args.baseline:
         cases.insert(0, ('baseline', args.baseline))
-    compare(cases, args.runs, args.count, args.steps, args.out)
+    compare(cases, args.runs, args.count, args.steps, args.out, desktop=args.desktop)

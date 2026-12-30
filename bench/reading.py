@@ -10,7 +10,7 @@ import zlib
 from controls import image_ready, grab
 from smoke import chunk
 from surface import Surface
-from window import Window, u
+from window import Window, run_benchmark, u
 
 
 def png(width, height, rows, exif=b''):
@@ -60,8 +60,12 @@ def check_reader(exe, folder):
         header = dp(46)
         sidebar = dp(202)
         center = (width-sidebar)//2
+        first_event = len(viewer.events)
         viewer.key('W')
-        viewer.wait('detail')
+        detail = viewer.wait('detail')
+        if Window.desktop and not detail.gpu:
+            if not any(e.stage == 'map_text' for e in viewer.events[first_event:]):
+                viewer.wait('map_text')
         with Surface(viewer.size) as dib:
             dib.paint(viewer)
             assert dib.rgb(center, header+3) == top
@@ -112,7 +116,7 @@ def check_idle(exe, folder):
     print('toolbar auto-hide and mouse wake verified pixel for pixel')
 
 
-if __name__ == '__main__':
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('exe')
     args = parser.parse_args()
@@ -120,3 +124,7 @@ if __name__ == '__main__':
         check_exif(args.exe, Path(tmp))
         check_reader(args.exe, Path(tmp))
         check_idle(args.exe, Path(tmp))
+
+
+if __name__ == '__main__':
+    run_benchmark(main)
