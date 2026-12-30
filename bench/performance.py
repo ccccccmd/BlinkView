@@ -25,7 +25,7 @@ def main():
     parser.add_argument('--memory-runs', type=int, default=5)
     parser.add_argument('--stress-runs', type=int, default=5)
     parser.add_argument('--offscreen-stress', action='store_true',
-                        help='reproduce the pre-1.1.3 offscreen directory benchmark')
+                        help='reproduce the legacy offscreen directory benchmark')
     args = parser.parse_args()
     if min(args.runs, args.motion_runs, args.memory_runs, args.stress_runs) < 5:
         parser.error('each measurement needs at least five rounds')

@@ -66,7 +66,7 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('samples', nargs='+', type=Path)
     parser.add_argument('--controls', action='store_true',
-                        help='wait for the first controls paint (requires v1.0.4 or later)')
+                        help='wait for the first controls paint (requires v1.1.0 or later)')
     args = parser.parse_args()
     exes = dict(item.split('=', 1) for item in args.exe)
     renderers = args.renderer.split(',')

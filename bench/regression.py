@@ -58,7 +58,7 @@ def validate(rows, labels, runs, samples, *, desktop='isolated'):
     for r in rows:
         if 'sample' in r and samples[r['sample']] != r['sha256']:
             raise ValueError('different sample bytes')
-        # Before v1.1.3 the stress tool could only run offscreen and omitted
+        # Older versions of the stress tool could only run offscreen and omitted
         # this column. Older data must never be treated as visible rendering.
         legacy = 'offscreen' if 'files' in r else 'isolated'
         if (desktop not in ('offscreen', 'isolated') or

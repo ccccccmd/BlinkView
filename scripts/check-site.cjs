@@ -11,8 +11,12 @@ const types = { '.svg': 'image/svg+xml', '.css': 'text/css', '.js': 'text/javasc
   '.webp': 'image/webp', '.html': 'text/html; charset=utf-8' };
 const faults = [];
 
+async function metricValue(row, column) {
+  return Number((await row.getAttribute('data-values')).split(',')[column]).toFixed(2);
+}
+
 async function checkChart(page, column) {
-  const expected = ['69.38', '256.99', '10.91'][column];
+  const expected = await metricValue(page.locator('.highlight'), column);
   const active = page.locator('[data-metric][aria-pressed=true]');
   assert((await active.getAttribute('aria-label')).includes(expected));
   assert.equal(await page.locator('.highlight .value').textContent(), expected);
@@ -24,7 +28,9 @@ async function checkChart(page, column) {
     track: row.querySelector('.bar').getBoundingClientRect().width,
   })), column);
   assert.equal(readings.length, 7);
-  const max = column === 2 ? 10.91 : 256.99;
+  const max = await page.locator('[data-values]').evaluateAll((rows, memory) =>
+    Math.max(...rows.flatMap(row => row.dataset.values.split(',').map(Number)
+      .slice(memory ? 2 : 0, memory ? 3 : 2))), column === 2);
   for (const item of readings) {
     assert.equal(item.text, item.value.toFixed(2));
     assert(item.track > 0 && Math.abs(item.width - item.track * item.value / max) < 1,
@@ -183,7 +189,8 @@ async function verify(browser, lang, width, height) {
   await page.keyboard.press('Escape');
   await page.waitForSelector('dialog[open]', { state: 'detached' });
   assert(await page.locator('#s0 a').evaluate(el => el === document.activeElement));
-  for (const [index, reading] of [[1, '81.66'], [2, '9.42'], [0, '72.37']]) {
+  for (const index of [1, 2, 0]) {
+    const reading = await metricValue(page.locator('[data-values]').first(), index);
     await page.locator('[data-metric]').nth(index).click();
     assert.equal(await page.locator('.value').first().textContent(), reading);
     await checkChart(page, index);

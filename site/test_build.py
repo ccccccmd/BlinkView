@@ -124,7 +124,7 @@ class Website(unittest.TestCase):
 
     def test_highlighted_sample_data_matches_the_chart(self):
         kind, first, fitted, memory = build.MEASUREMENTS[build.PROGRESSIVE]
-        self.assertEqual((kind, first, fitted, memory), ("JPEG", 69.38, 256.99, 10.91))
+        self.assertEqual((kind, first, fitted, memory), ("JPEG", 53.11, 164.64, 7.22))
         for page in self.pages([]):
             for value, unit in ((first, "ms"), (fitted, "ms"), (memory, "MiB")):
                 self.assertIn(f' {value:.2f} {unit}"', page)

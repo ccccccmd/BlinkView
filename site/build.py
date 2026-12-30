@@ -15,13 +15,13 @@ ROOT = SITE.parent
 VERSION = "v" + tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]["version"]
 # First frame (ms), fitted frame (ms), private memory after settling (MiB).
 MEASUREMENTS = [
-    ("JPEG", 72.37, 81.66, 9.42),
-    ("WebP", 65.74, 65.74, 9.79),
-    ("PNG", 75.72, 75.72, 9.68),
-    ("PNG", 95.50, 95.50, 5.02),
-    ("JPEG", 101.16, 101.16, 10.60),
-    ("JPEG", 69.38, 256.99, 10.91),
-    ("PNG", 55.91, 55.91, 4.94),
+    ("JPEG", 64.82, 64.82, 9.21),
+    ("WebP", 49.34, 49.34, 7.32),
+    ("PNG", 63.26, 63.26, 8.24),
+    ("PNG", 80.24, 80.24, 4.92),
+    ("JPEG", 77.94, 77.94, 7.02),
+    ("JPEG", 53.11, 164.64, 7.22),
+    ("PNG", 42.12, 42.12, 4.80),
 ]
 SHOTS = [("summit", "1"), ("film", "G"), ("reader", "W"), ("reader2", "PgDn")]
 PROGRESSIVE = 5  # 6000 × 4000, the sample highlighted in the comparison.

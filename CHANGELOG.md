@@ -1,63 +1,24 @@
 # Changelog · 更新记录
 
-## 1.1.4
-
-- Opening a large JPEG can keep enough detail for one wheel step in the existing fit budget. If the scaled pixels don't fit, the decoder reuses that allocation for the fitted image. Browsing still favors ready-to-draw frames.
-- File sorting skips the shared part of camera filenames without splitting numbers. Native-size opaque BGR photos can go straight into the browsing cache.
-- Wheel events already in the queue share a decode request and retain their individual cursor positions. The software renderer plans adjacent samples once and uses AVX2 where supported.
-- Zoomed JPEG regions can be reduced as they decode. Opaque Windows-decoded BGR regions and the first page of a tall PNG use three color bytes per pixel when scaled. Small PNGs can reuse the open file's bytes.
-
-直接打开大幅 JPEG 时，程序会在原有适窗内存预算内，尽量留住滚轮放大一格需要的细节。空间不足时，解码器复用同一块内存生成适窗图。翻图缓存仍保留能直接绘制的画面。
-
-同目录排序时跳过文件名的相同前缀，并保留完整的数字。原尺寸的不透明 BGR 照片可以直接存入翻图缓存。连续滚动时，程序按顺序处理每次滚动的鼠标位置，合并队列里重复的解码请求。支持 AVX2 的电脑会批量读取缩放所需的相邻像素。JPEG 局部放大可以边解码边缩放。不透明的 BGR 图片缩放区域和长 PNG 适宽首屏可以每像素只存三个颜色字节。小 PNG 可以直接复用第一次打开文件时读到的数据。
-
-## 1.1.3
-
-- BlinkView recognizes PNG files by their signature and opens them with the Windows PNG decoder. If that fails, Windows can still select another decoder.
-- When you press W on a tall PNG, the viewer draws the navigation map while decoding the first page. It keeps fewer extra rows below that page.
-- Sequential JPEG resizing uses four rows of temporary storage per strip. The progressive decoder can release subsampled color data sooner.
-- Some scaled JPEG, WebP and Windows-decoded photos now keep only the three color bytes per pixel. Row padding is included in the cache budget. Transparent images and original-size copies keep their alpha channel.
-- The filmstrip reuses scaled thumbnails within the existing 4 MiB budget. Large folders store file names together. After browsing stops, BlinkView releases the scaled cells and can retire its spare worker.
-
-打开 PNG 时，程序根据文件头直接调用 Windows 的 PNG 解码器。如果初始化失败，仍由系统选择解码器。按 W 阅读长图时，导航栏和首屏解码可以同时进行，长 PNG 首屏下方也少存一部分像素。顺序 JPEG 分段缩放时一次只暂存四行，渐进 JPEG 能更早释放已读的部分色度数据。部分缩小后的不透明图片每像素只保存三个颜色字节，行尾补齐的字节也计入缓存。透明图和原图复制保留透明通道。胶片条复用已缩放的缩略图，仍计入原有的 4 MiB 上限。大目录集中存放文件名，空闲后释放胶片格缓存，备用线程没有任务时也会退出。
-
-## 1.1.2
-
-- Large progressive JPEGs can show the first scan before expanding the full coefficient buffers. The final pass can release the first 2 MiB of each component as it finishes reading that region.
-- Folder views store the parent path once. The viewer keeps at most 16 neighboring frames within the existing 16 MiB limit. Going farther back may require decoding again.
-- Opening a window does one layout pass. Reading a sharper area leaves the navigation map and filmstrip alone when their source stays the same.
-
-部分大幅渐进式 JPEG 可以先显示预览，再展开完整解码缓冲，最终输出时可释放各分量开头已读完的 2 MiB。浏览同一目录时只存一份父路径。相邻图缓存仍限 16 MiB，最多保留 16 帧，回翻更远时可能重新解码。启动时合并重复布局，阅读长图时只更新需要补齐细节的区域。
-
-## 1.1.1
-
-- The window starts with the file name in place. GDI draws short captions directly and lets Windows lay out long or complex text.
-- A single wheel step requests sharp detail immediately. Rapid steps share work, and releasing a drag requests the final view.
-- On x64, horizontal scaling blends four pixels at a time with the same rounding as before. Large folders are sorted by file name before BlinkView builds the full paths.
-
-窗口创建时就显示文件名。短标题直接绘制，长文件名和复杂文字仍由 Windows 排版。单次滚轮缩放或滚动长图时立即请求清晰细节，连续滚动时合并请求，松开拖动后立即补齐当前区域。x64 版横向缩放每次计算四个像素，保留原有取整规则。大目录先按文件名自然排序，再拼接完整路径。
-
 ## 1.1.0
 
-- Press S or choose Settings from the right-click menu to save your language, mouse wheel, toolbar and pixel rendering defaults.
-- The wheel can now switch photos. Ctrl + wheel still zooms. In fit-width mode the wheel scrolls through the current image.
-- Saving preferences stores only these four options. BlinkView keeps no history of opened images.
+### What’s new
 
-按 S 或在右键菜单里选「设置」，可保存界面语言、滚轮操作、工具栏显示方式和放大效果。滚轮可改为翻图，Ctrl + 滚轮仍可缩放。适宽阅读时滚轮只在当前图片内滚动。配置文件只保存这四项，不记录看过的图片。
+- Press **S** to save your language, mouse wheel, toolbar and zoom preferences. BlinkView stores those four settings locally and keeps no image history.
+- Set the wheel to browse photos. **Ctrl + wheel** still zooms around the pointer. Press **W** to read a tall screenshot and scroll through it.
+- Large progressive JPEGs can show a preview while the rest decodes. When there’s room in the existing memory budget, BlinkView keeps enough detail for the first zoom step.
+- The viewer reuses thumbnails and trims the photo and filmstrip caches after six idle seconds. Their combined limit drops from 32 to 20 MiB.
 
-## 1.0.5
+**Windows 11 x64** · To upgrade, close BlinkView and run the installer with the same scope and folder. For the portable edition, extract the ZIP to a new folder. The app and installer are unsigned. Check your download against `SHA256SUMS.txt`.
 
-- When a scaled JPEG is still much larger than the window, BlinkView can now resize it in strips. Full-resolution copy and detail views keep their original pixels.
-- Scrolling reuses pending image regions. Neighbor and thumbnail caches share a combined limit of 20 MiB, down from 32 MiB. Idle windows release them after six seconds.
+### 本次更新
 
-较大的 JPEG 可分段缩放到窗口大小，原尺寸复制和局部放大保留原图细节。滚动长图时复用正在解码的区域。相邻图片和缩略图的缓存上限合计从 32 MiB 降到 20 MiB，闲置六秒后释放。
+- 按 **S** 打开设置，保存界面语言、滚轮操作、工具栏显示方式和放大效果。程序只在本机保存这四项偏好，不记录看过的图片。
+- 滚轮可以改成翻图。按住 **Ctrl** 滚动仍能围绕鼠标指针缩放。按 **W** 适宽阅读长截图时，滚轮会在图内上下滚动。
+- 打开大幅渐进式 JPEG 时，先显示预览，再补全细节。内存预算允许时，程序会保留放大一格所需的细节，减少重复解码。
+- 翻图时复用缩略图，相邻照片和胶片条的缓存上限合计从 32 MiB 降至 20 MiB，空闲六秒后回收。
 
-## 1.0.4
-
-- GDI can display the first photo before drawing the toolbar. Starting on JPEG or WebP no longer loads COM for other formats.
-- Progressive JPEGs below six megapixels go straight to the fitted image. Larger photos retain the early preview.
-
-GDI 优先显示首图，随后绘制控件。打开 JPEG 和 WebP 时按需加载其他格式所用的系统组件。小于 600 万像素的渐进式 JPEG 直接显示适窗图，较大的照片保留预览。
+**Windows 11 x64** · 升级前请关闭 BlinkView，选择原来的安装范围和目录。便携版请解压到新文件夹。程序和安装包尚未签名，请用 `SHA256SUMS.txt` 核对下载文件。
 
 ## 1.0.3
 

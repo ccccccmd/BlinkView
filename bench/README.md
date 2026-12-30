@@ -39,7 +39,7 @@ Run this locally with previously built executables. Work on the same computer an
 使用历史版本和当前候选版，在同一台电脑交错运行。每项指标分别按本轮所有历史版本的最佳成绩比较。输出写入新的目录，保留上次结果。CI 只测试比较逻辑，实际时延在固定的 Windows 交互环境测量。
 
 ~~~powershell
-python bench/performance.py --baseline 110=path/to/1.1.0.exe --baseline 111=path/to/1.1.1.exe --baseline 112=path/to/1.1.2.exe --candidate 113=target/release/BlinkView.exe --out bench/out/run-01
+python bench/performance.py --baseline stable=path/to/1.1.0.exe --candidate next=target/release/BlinkView.exe --out bench/out/run-01
 python bench/regression.py bench/out/run-01
 python -B -m unittest discover -s bench -p "test_*.py"
 ~~~
@@ -57,7 +57,7 @@ The checker rejects unmatched cases, different sample hashes and mixed viewports
 ## 新进程与窗口内交互
 
 ~~~powershell
-$case = 'v1.1.3=target/release/BlinkView.exe'
+$case = 'v1.1.0=target/release/BlinkView.exe'
 python bench/motion.py --desktop --exe $case --runs 12 --out bench/out/motion.csv
 python bench/startup.py --desktop --trace-only --controls --exe $case --runs 25 --out bench/out/start.csv tests/samples/icon.png tests/samples/lake-24MP-seq.jpg tests/samples/lake-24MP.jpg tests/samples/scroll.png tests/samples/screen-4k.png tests/samples/road.webp
 python bench/interaction.py --desktop --trace-only --exe $case --runs 3 --repeat 8 --out bench/out/interaction.csv
@@ -85,15 +85,15 @@ python bench/startup.py --desktop --trace-only --settle --exe $case --runs 5 --o
 
 交互脚本从发出按键开始计时。reader 是按 W 到首个细节区域提交。bottom 和 home 依次跳到末尾和开头，每轮首次跳到底部需读取新区域。rotate 是顺时针旋转。next、back、return 对照首次切换和往返命中。不要把命中与首次访问等同。
 
-Since 1.0.4, GDI can submit the photo and its controls in two consecutive paints. Use --trace-only --controls to record both paints on builds from 1.0.4 onward. Omit --controls when comparing older builds. The motion test requires the controls event as well. Keep first image, full image and controls timing separate.
+Since 1.1.0, GDI can submit the photo and its controls in two consecutive paints. Use --trace-only --controls to record both paints on builds from 1.1.0 onward. Omit --controls when comparing older builds. The motion test requires the controls event as well. Keep first image, full image and controls timing separate.
 
-从 1.0.4 开始，GDI 可先绘制照片，下一次绘制补齐控件。同时指定 --trace-only 和 --controls 可记录两次绘制。比较更早的版本时请移除 --controls。首图、完整图与控件时间分别报告。
+从 1.1.0 开始，GDI 可先绘制照片，下一次绘制补齐控件。同时指定 --trace-only 和 --controls 可记录两次绘制。比较更早的版本时请移除 --controls。首图、完整图与控件时间分别报告。
 
-motion 需要 1.0.4 或更新版本。first-next 在第一张图提交后立即按右键翻图，first-width 在目录就绪后按 W。zoom-jpeg 和 zoom-png 发送一个滚轮刻度，zoom-burst 连发四次。scroll 在适宽模式下发送一次六格滚轮消息，让画面移出已解码区域。response_ms 从输入到目标图片或清晰细节提交，total_ms 从进程启动算起，包含脚本等待时间。滚轮场景会先等窗口稳定 160 ms，比较时请看 response_ms。
+motion 需要 1.1.0 或更新版本。first-next 在第一张图提交后立即按右键翻图，first-width 在目录就绪后按 W。zoom-jpeg 和 zoom-png 发送一个滚轮刻度，zoom-burst 连发四次。scroll 在适宽模式下发送一次六格滚轮消息，让画面移出已解码区域。response_ms 从输入到目标图片或清晰细节提交，total_ms 从进程启动算起，包含脚本等待时间。滚轮场景会先等窗口稳定 160 ms，比较时请看 response_ms。
 
-For v1.1.3 and later, reading.py --desktop checks both detail and map_text on a wide GDI window. For a complete fit-width timing, take the later of those two events after W. Older builds draw the map with the frame. No separate map event is expected on Direct2D or when the panel is hidden.
+For v1.1.0 and later, reading.py --desktop checks both detail and map_text on a wide GDI window. For a complete fit-width timing, take the later of those two events after W. Older builds draw the map with the frame. No separate map event is expected on Direct2D or when the panel is hidden.
 
-从 1.1.3 起，reading.py --desktop 在足够宽的 GDI 窗口下检查清晰画面 detail 和导航文字 map_text。评估适宽全部完成的耗时，取按 W 后两个事件中较晚的时间。旧版导航栏随画面一起绘制。Direct2D 和隐藏导航栏的窗口没有独立的文字事件。
+从 1.1.0 起，reading.py --desktop 在足够宽的 GDI 窗口下检查清晰画面 detail 和导航文字 map_text。评估适宽全部完成的耗时，取按 W 后两个事件中较晚的时间。旧版导航栏随画面一起绘制。Direct2D 和隐藏导航栏的窗口没有独立的文字事件。
 
 BLINKVIEW_TRACE 仅在测试时启用，程序通过标准输出管道发送 QPC 时间戳和内存计数。没有常驻采集。GDI 路径在 GdiFlush 后打点，时间不包含资源管理器分派、显示器刷新或光学检测。按样片与版本分别取 P50 中位数及最近秩 P95，不删除长尾。
 
