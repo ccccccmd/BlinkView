@@ -32,7 +32,7 @@ impl Cache {
     pub fn bytes(&self) -> usize {
         self.used
     }
-    pub fn reserve_for_detail(&mut self, reserved: usize) {
+    pub fn reserve(&mut self, reserved: usize) {
         self.limit = self.capacity.saturating_sub(reserved);
         while self.used > self.limit {
             let Some((_, old)) = self.entries.pop_front() else {
@@ -50,18 +50,24 @@ impl Cache {
         self.used -= f.cost();
         Some(f)
     }
-    pub fn put(&mut self, index: usize, f: Frame) {
-        if f.cost() > self.limit || f.partial {
+    pub fn make_room(&mut self, frame: &Frame) {
+        if frame.partial || frame.cost() > self.limit {
             return;
         }
-        self.take(index);
-        while self.used + f.cost() > self.limit || self.entries.len() >= self.max_entries {
+        while self.used + frame.cost() > self.limit || self.entries.len() >= self.max_entries {
             if let Some((_, old)) = self.entries.pop_front() {
                 self.used -= old.cost()
             } else {
                 break;
             }
         }
+    }
+    pub fn put(&mut self, index: usize, f: Frame) {
+        if f.cost() > self.limit || f.partial {
+            return;
+        }
+        self.take(index);
+        self.make_room(&f);
         self.used += f.cost();
         self.entries.push_back((index, f))
     }
@@ -92,6 +98,31 @@ mod tests {
         assert!(cache.get(3).is_some());
     }
     #[test]
+    fn making_room_for_the_current_frame_preserves_the_newest_neighbor() {
+        let mut c = Cache::new(1, 2);
+        let frame = |size: Size| Frame {
+            src: size,
+            area: size.bounds(),
+            bytes: 0,
+            partial: false,
+            bitmap: Bitmap::blank(size).unwrap(),
+        };
+        let small = Size::new(64, 32);
+        c.put(0, frame(small));
+        c.put(1, frame(small));
+        c.make_room(&frame(Size::new(1024, 512)));
+        let mut current = frame(small);
+        current.partial = true;
+        c.make_room(&current);
+        assert!(c.get(0).is_some());
+        current.partial = false;
+        c.make_room(&current);
+        assert!(c.get(0).is_none() && c.get(1).is_some());
+        assert_eq!(c.bytes(), current.cost());
+        c.put(2, current);
+        assert!(c.get(1).is_some() && c.get(2).is_some());
+    }
+    #[test]
     fn cap_bytes() {
         let mut c = Cache::new(1, 16);
         let src = Size::new(512, 256);
@@ -109,12 +140,12 @@ mod tests {
             assert!(c.bytes() <= 1 << 20);
         }
         assert_eq!(c.entries.len(), 2);
-        c.reserve_for_detail(512 << 10);
+        c.reserve(512 << 10);
         assert_eq!(c.bytes(), 512 << 10);
         assert!(c.get(11).is_some());
-        c.reserve_for_detail(2 << 20);
+        c.reserve(2 << 20);
         assert_eq!(c.bytes(), 0);
-        c.reserve_for_detail(0);
+        c.reserve(0);
         assert_eq!(c.limit, 1 << 20);
         c.clear();
         assert_eq!(c.bytes(), 0)

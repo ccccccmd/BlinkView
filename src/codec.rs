@@ -27,13 +27,16 @@ pub struct Decoder {
     apartment: Option<crate::on_demand::Apartment>,
 }
 impl Decoder {
-    fn wic(&mut self) -> Result<&IWICImagingFactory> {
+    fn wic(&mut self) -> Result<(&IWICImagingFactory, &crate::on_demand::Apartment)> {
         if self.factory.is_none() {
             let apt = crate::on_demand::Apartment::enter()?;
-            self.factory = Some(apt.imaging_factory()?);
+            self.factory = Some(apt.create(&CLSID_WICImagingFactory)?);
             self.apartment = Some(apt);
         }
-        self.factory.as_ref().ok_or(Failure::Unsupported)
+        self.factory
+            .as_ref()
+            .zip(self.apartment.as_ref())
+            .ok_or(Failure::Unsupported)
     }
     pub fn decode(
         &mut self,
@@ -47,7 +50,7 @@ impl Decoder {
             return Err(Failure::Cancelled);
         }
         let mut file = File::open(path).map_err(|_| Failure::Io)?;
-        let meta = inspect(&mut file).map_err(|_| Failure::Invalid)?;
+        let (meta, compact) = inspect(&mut file).map_err(|_| Failure::Invalid)?;
         let orientation = Orient::new(meta.exif, turns);
         if cancelled() {
             return Err(Failure::Cancelled);
@@ -86,13 +89,34 @@ impl Decoder {
             }
         }
         unsafe {
-            let factory = self.wic()?;
-            let input = factory.CreateDecoderFromFilename(
-                PCWSTR(path.as_ptr()),
-                None,
-                GENERIC_READ,
-                WICDecodeMetadataCacheOnDemand,
-            )?;
+            let (factory, apartment) = self.wic()?;
+            let filename = PCWSTR(path.as_ptr());
+            let discover = || {
+                factory.CreateDecoderFromFilename(
+                    filename,
+                    None,
+                    GENERIC_READ,
+                    WICDecodeMetadataCacheOnDemand,
+                )
+            };
+            let input = if matches!(meta.codec, Codec::Png) {
+                // Skip codec discovery for a known PNG. The memory stream and all
+                // dependent COM objects are dropped before the local byte buffer.
+                let png = || -> windows::core::Result<IWICBitmapDecoder> {
+                    let stream = factory.CreateStream()?;
+                    if compact.is_empty() {
+                        stream.InitializeFromFilename(filename, GENERIC_READ.0)?;
+                    } else {
+                        stream.InitializeFromMemory(&compact)?;
+                    }
+                    let decoder: IWICBitmapDecoder = apartment.create(&CLSID_WICPngDecoder2)?;
+                    decoder.Initialize(&stream, WICDecodeMetadataCacheOnDemand)?;
+                    Ok(decoder)
+                };
+                png().or_else(|_| discover())?
+            } else {
+                discover()?
+            };
             let frame = input.GetFrame(0)?;
             let mut source: IWICBitmapSource = if embedded_only {
                 frame.GetThumbnail().map_err(|_| Failure::TooBig)?
@@ -129,12 +153,9 @@ impl Decoder {
                     source = clipped.cast()?;
                 }
                 let scaler = factory.CreateBitmapScaler()?;
-                let interp = if goal.is_thumb() {
-                    WICBitmapInterpolationModeLinear
-                } else {
-                    WICBitmapInterpolationModeFant
-                };
-                scaler.Initialize(&source, dst.w, dst.h, interp)?;
+                // Thumbnails are now decoded close to display size. Area
+                // filtering preserves thin lines without a larger intermediate.
+                scaler.Initialize(&source, dst.w, dst.h, WICBitmapInterpolationModeFant)?;
                 source = scaler.cast()?;
             }
             let format = if goal.is_copy() {
@@ -161,13 +182,36 @@ impl Decoder {
                 )?;
                 source = converter.cast()?;
             }
-            let mut bmp = Bitmap::blank(dst)?;
-            let rect = if cropped && !scale {
+            // Keep the scaler's original ratio. Copy just a prefix of its
+            // output, so changing overscan does not shift any visible row.
+            let mut area = area;
+            let mut output = dst;
+            let first_page;
+            let rect = if let Goal::FirstPage(_, k, rows) = goal
+                && matches!(meta.codec, Codec::Png)
+                && orientation == Orient::default()
+                && area.x == 0
+                && area.y == 0
+                && rows > 0
+                && rows < area.h
+                && dst == area.size().scaled(k.clamp(0.001, 1.0))
+            {
+                area.h = rows;
+                output.h = area.size().scaled(k.clamp(0.001, 1.0)).h;
+                first_page = WICRect {
+                    X: 0,
+                    Y: 0,
+                    Width: output.w as i32,
+                    Height: output.h as i32,
+                };
+                &first_page
+            } else if cropped && !scale {
                 &crop
             } else {
                 std::ptr::null()
             };
-            source.CopyPixels(rect, dst.w * 4, &mut bmp.pixels)?;
+            let mut bmp = Bitmap::blank(output)?;
+            source.CopyPixels(rect, output.w * 4, &mut bmp.pixels)?;
             if cancelled() {
                 return Err(Failure::Cancelled);
             }

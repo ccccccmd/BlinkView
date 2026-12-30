@@ -34,6 +34,8 @@ pub enum Goal {
     Warm(Size),
     Thumb(Size),
     Tile(Area, f64),
+    // Same sampling grid as a Tile, with a shorter top band for WIC.
+    FirstPage(Area, f64, u32),
     Copy,
 }
 
@@ -54,10 +56,14 @@ impl Goal {
                 }
                 Ok((src.bounds(), out))
             }
-            Goal::Tile(a, k) if src.bounds().contains(a) && a.size().pixels() > 0 => Ok((
-                a,
-                a.size().scaled(k.clamp(0.001, 1.)).limited(DISPLAY_PIXELS),
-            )),
+            Goal::Tile(a, k) | Goal::FirstPage(a, k, _)
+                if src.bounds().contains(a) && a.size().pixels() > 0 =>
+            {
+                Ok((
+                    a,
+                    a.size().scaled(k.clamp(0.001, 1.)).limited(DISPLAY_PIXELS),
+                ))
+            }
             Goal::Copy if src.pixels() <= MAX_COPY => Ok((src.bounds(), src)),
             _ => Err(Failure::TooBig),
         }

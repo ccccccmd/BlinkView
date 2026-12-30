@@ -127,6 +127,10 @@ impl App {
         }
         self.last_tile = None;
         self.animate_view(Motion::Reflow);
+        self.opening_map = self.reading
+            && self.pending == Some(Kind::Tile)
+            && self.layout.panel.w > 0
+            && self.gpu.is_none();
     }
     pub fn scroll_by(&mut self, delta: f64) {
         if let Some(v) = &mut self.view {
@@ -224,7 +228,8 @@ impl App {
                 self.layout();
                 self.redraw();
                 if !self.film {
-                    self.thumbs.clear()
+                    self.thumbs.clear();
+                    self.cells = Default::default()
                 }
                 self.timer(REFINE, 100);
                 self.timer(IDLE, 105)

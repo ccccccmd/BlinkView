@@ -27,7 +27,7 @@ impl App {
             } else {
                 self.thumbs.get(i).or_else(|| self.cache.get(i))
             } {
-                c.image(fit_rect(f.bitmap.size, inner.inset(1)), &f.bitmap, false)
+                c.cell(fit_rect(f.bitmap.size, inner.inset(1)), &f.bitmap)
             } else {
                 c.icon(inner, Icon::Image, 19, MUTED, BG)
             }

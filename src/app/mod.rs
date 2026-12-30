@@ -66,6 +66,7 @@ pub struct App {
     pub info: bool,
     pub reading: bool,
     navigation: bool,
+    opening_map: bool,
     pub sharp: bool,
     prefs: crate::preferences::Preferences,
     pub(crate) settings: Option<settings::Panel>,
@@ -96,6 +97,7 @@ pub struct App {
     metrics: Metrics,
     mark: Option<&'static str>,
     symbols: Symbols,
+    cells: crate::paint::Film,
     pub acceleration: bool,
     gpu: Option<Gpu>,
     failed_gpu: bool,
@@ -134,6 +136,7 @@ impl App {
             info: false,
             reading: false,
             navigation: true,
+            opening_map: false,
             sharp: prefs.sharp,
             prefs,
             settings: None,
@@ -146,7 +149,11 @@ impl App {
             toast: None,
             load_hint: false,
             tooltip: false,
-            thumbs: Cache::new(crate::cache::THUMB_MIB, 96),
+            thumbs: {
+                let mut cache = Cache::new(crate::cache::THUMB_MIB, 96);
+                cache.reserve(crate::paint::Film::LIMIT);
+                cache
+            },
             pending: None,
             workers,
             cache: Cache::new(crate::cache::NEIGHBOR_MIB, 16),
@@ -161,6 +168,7 @@ impl App {
             metrics: Metrics::new(start),
             mark: None,
             symbols: Symbols::default(),
+            cells: crate::paint::Film::default(),
             acceleration,
             gpu: None,
             failed_gpu: false,
@@ -178,6 +186,7 @@ impl App {
             self.current + 1,
             self.cache.bytes()
                 + self.thumbs.bytes()
+                + self.cells.bytes
                 + self.previous_tile.as_ref().map_or(0, Frame::cost),
             self.gpu.is_some(),
         )
@@ -278,6 +287,10 @@ impl App {
     pub fn resized(&mut self, s: Size, dpi: u32, max: bool) {
         if s.w == 0 || s.h == 0 {
             return;
+        }
+        if self.dpi != dpi {
+            self.thumbs.clear();
+            self.cells = Default::default();
         }
         self.size = s;
         self.dpi = dpi;

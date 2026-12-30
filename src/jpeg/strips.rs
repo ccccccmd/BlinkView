@@ -4,7 +4,9 @@ use crate::geometry::Size;
 use crate::pixels::{Bitmap, Failure, Result};
 use crate::raster::Reducer;
 
-pub(super) const ROWS: u32 = 16;
+// A sequential JPEG needs only a few rows to amortize the FFI call.
+// The reducer retains its own two interpolation rows across callbacks.
+pub(super) const ROWS: u32 = 4;
 // Collect enough final lines to let libjpeg retire its first coefficient
 // pages before allocating the fitted destination. Bound scratch to 512 KiB.
 pub(super) const PROGRESSIVE_ROWS: u32 = 64;

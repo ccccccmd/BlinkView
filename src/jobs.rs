@@ -221,6 +221,19 @@ impl Workers {
         }
         ticket
     }
+    pub fn trim(&mut self) {
+        self.invalidate();
+        // The main lane stays ready. Retire the spare only between jobs, so
+        // repeated minimization cannot accumulate workers blocked inside WIC.
+        if self
+            .idle
+            .as_ref()
+            .is_some_and(|lane| lane.state.lock().unwrap().since.is_none())
+            && let Some(idle) = self.idle.take()
+        {
+            idle.stop();
+        }
+    }
     pub fn focus(&mut self, job: Job) {
         let id = self.invalidate();
         // A stale file read or an uninterruptible system codec must not hold up the new target.

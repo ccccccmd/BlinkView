@@ -71,8 +71,7 @@ impl Apartment {
             _thread: std::marker::PhantomData,
         })
     }
-    pub fn imaging_factory(&self) -> Result<windows::Win32::Graphics::Imaging::IWICImagingFactory> {
-        use windows::Win32::Graphics::Imaging::{CLSID_WICImagingFactory, IWICImagingFactory};
+    pub fn create<T: Interface>(&self, id: &GUID) -> Result<T> {
         let create = resolve!(
             "ole32.dll",
             "CoCreateInstance",
@@ -88,14 +87,18 @@ impl Apartment {
         let mut out = null_mut();
         unsafe {
             create(
-                &CLSID_WICImagingFactory,
+                id,
                 null_mut(),
                 windows::Win32::System::Com::CLSCTX_INPROC_SERVER.0,
-                &IWICImagingFactory::IID,
+                &T::IID,
                 &mut out,
             )
             .ok()?;
-            Type::from_abi(out)
+            // A successful CoCreateInstance supplies one owned reference for T::IID.
+            if out.is_null() {
+                return Err(windows::core::Error::empty());
+            }
+            Ok(T::from_raw(out))
         }
     }
 }

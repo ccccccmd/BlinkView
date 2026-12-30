@@ -2,7 +2,9 @@
 //! a graphics device. Direct2D is available from the viewer's hardware option.
 
 mod d2d;
+mod film;
 mod labels;
+pub use film::Film;
 mod symbols;
 use crate::{geometry::Rect, pixels::Bitmap};
 pub use d2d::Gpu;
@@ -23,11 +25,26 @@ fn raw(r: Rect) -> RECT {
         bottom: r.b(),
     }
 }
+fn bitmap_info(w: i32, h: i32) -> BITMAPINFO {
+    BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w,
+            biHeight: -h,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
 pub struct Canvas<'a> {
     pub dc: HDC,
     pub gpu: Option<&'a mut Gpu>,
     pub dirty: Rect,
     pub symbols: &'a mut Symbols,
+    pub film: &'a mut Film,
     pub dpi: u32,
 }
 impl Canvas<'_> {
@@ -110,18 +127,7 @@ impl Canvas<'_> {
         }
         let w = b.size.w as i32;
         let h = b.size.h as i32;
-        let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: w,
-                biHeight: -h,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
+        let info = bitmap_info(w, h);
         unsafe {
             if r.w == w && r.h == h {
                 // A native-size tile can extend well past the visible page.

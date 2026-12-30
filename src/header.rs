@@ -11,6 +11,7 @@ pub enum Codec {
         components: u8,
     },
     WebP,
+    Png,
     Wic,
 }
 pub struct Header {
@@ -19,12 +20,26 @@ pub struct Header {
     pub bytes: u64,
 }
 
-pub fn inspect(src: &mut File) -> io::Result<Header> {
+const PROBE_BYTES: usize = 8192;
+
+// Keep a small file in the space already budgeted for the header reader.
+// A WIC stream can borrow those bytes without opening the path a second time.
+pub fn inspect(src: &mut File) -> io::Result<(Header, Vec<u8>)> {
     let bytes = src.metadata()?.len();
     if !(8..=1024 * 1024 * 1024).contains(&bytes) {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    let mut input = BufReader::with_capacity(8192, src);
+    if bytes <= PROBE_BYTES as u64 {
+        let mut data = vec![0; bytes as usize];
+        src.read_exact(&mut data)?;
+        let header = probe(io::Cursor::new(&data), bytes)?;
+        return Ok((header, data));
+    }
+    let reader = BufReader::with_capacity(PROBE_BYTES, src);
+    Ok((probe(reader, bytes)?, Vec::new()))
+}
+
+fn probe(mut input: impl Read + Seek, bytes: u64) -> io::Result<Header> {
     let mut head = [0u8; 12];
     input.read_exact(&mut head)?;
     let mut meta = Header {
@@ -41,6 +56,7 @@ pub fn inspect(src: &mut File) -> io::Result<Header> {
             meta.exif = o
         }
     } else if head[..8] == [137, 80, 78, 71, 13, 10, 26, 10] {
+        meta.codec = Codec::Png;
         input.seek_relative(-4)?;
         if let Some(o) = chunk_orientation(&mut input, bytes, true) {
             meta.exif = o
@@ -194,6 +210,18 @@ mod tests {
             Some(8)
         );
         assert!(orientation(b"II*\0\xff\xff\xff\xff").is_none())
+    }
+    #[test]
+    fn png_detection_uses_signature_and_honors_orientation() {
+        let mut data = b"\x89PNG\r\n\x1a\n\0\0\0\x1aeXIf".to_vec();
+        data.extend_from_slice(b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x08\0\0\0\0\0\0");
+        data.extend_from_slice(b"\0\0\0\0");
+        let h = probe(io::Cursor::new(&data), data.len() as u64).unwrap();
+        assert!(matches!(h.codec, Codec::Png));
+        assert_eq!(h.exif, 8);
+        data[0] = 0;
+        let h = probe(io::Cursor::new(&data), data.len() as u64).unwrap();
+        assert!(matches!(h.codec, Codec::Wic));
     }
     #[test]
     fn jpg_marker_bounds() {

@@ -15,7 +15,7 @@ impl App {
     pub(super) fn remember(&mut self, frame: Option<Frame>) {
         self.previous_tile = frame.filter(|f| self.reading && f.cost() <= 12 << 20);
         let reserved = self.previous_tile.as_ref().map_or(0, Frame::cost);
-        self.cache.reserve_for_detail(reserved);
+        self.cache.reserve(reserved);
     }
     pub(super) fn use_detail(&mut self, frame: Frame) {
         if frame.area == frame.src.bounds() && frame.cost() <= 8 * 1024 * 1024 {
@@ -78,7 +78,15 @@ impl App {
             160
         };
         let area = visible.surround(pad, base.src);
-        let key = (area, (v.scale * 10000.) as u32);
+        let (goal, covered) = if self.reading && visible.y == 0 && area.h < base.src.h {
+            // Keep a quarter-page below the first viewport. Later pages
+            // retain the usual half-page margin in both directions.
+            let top = visible.surround(pad / 2, base.src);
+            (Goal::FirstPage(area, v.scale, top.h), top)
+        } else {
+            (Goal::Tile(area, v.scale), area)
+        };
+        let key = (covered, (v.scale * 10000.) as u32);
         if self.last_tile == Some(key) {
             return;
         }
@@ -92,7 +100,7 @@ impl App {
             self.files.path(self.current),
             self.turns,
             Kind::Tile,
-            Goal::Tile(area, v.scale),
+            goal,
         ));
     }
 }

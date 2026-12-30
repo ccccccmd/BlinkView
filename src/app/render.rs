@@ -26,20 +26,26 @@ impl App {
         }
         let mut gpu = if printing { None } else { self.gpu.take() };
         let mut symbols = mem::take(&mut self.symbols);
+        let mut film = mem::take(&mut self.cells);
         let mut rendered = false;
         if let Some(ref mut g) = gpu
             && g.begin(self.size).is_ok()
         {
-            self.draw(&mut Canvas {
-                dc,
-                gpu: Some(g),
-                dirty: self.layout.win,
-                symbols: &mut symbols,
-                dpi: self.dpi,
-            });
+            self.draw(
+                &mut Canvas {
+                    dc,
+                    gpu: Some(g),
+                    dirty: self.layout.win,
+                    symbols: &mut symbols,
+                    film: &mut film,
+                    dpi: self.dpi,
+                },
+                true,
+            );
             rendered = g.finish()
         }
         let mut photo_only = false;
+        let mut drew_captions = false;
         if !rendered {
             if gpu.is_some() {
                 gpu = None;
@@ -53,6 +59,7 @@ impl App {
                 gpu: None,
                 dirty,
                 symbols: &mut symbols,
+                film: &mut film,
                 dpi: self.dpi,
             };
             // Put the first photo on screen before GDI initializes the font stack.
@@ -77,14 +84,36 @@ impl App {
                 if !printing {
                     self.opening = false;
                 }
-                self.draw(&mut canvas);
+                // While the first tile decodes, paint the navigation and its
+                // labels. If the tile arrives during this paint, the next pass
+                // can use it directly instead of scaling the old preview first.
+                let map_only = self.opening_map
+                    && self.reading
+                    && !printing
+                    && self.pending == Some(Kind::Tile)
+                    && !self.load_hint
+                    && self.settings.is_none()
+                    && !self.help
+                    && self.layout.panel.w > 0;
+                self.draw(&mut canvas, !map_only);
+                if map_only {
+                    self.redraw_part(self.layout.port);
+                }
+                drew_captions = self.metrics.active
+                    && self.reading
+                    && self.layout.panel.w > 0
+                    && self.layout.panel.overlaps(dirty)
+                    && self.settings.is_none()
+                    && !self.help;
             }
         }
         self.symbols = symbols;
+        self.cells = film;
         if printing {
             return;
         }
         self.gpu = gpu;
+        self.opening_map = false;
         if rendered {
             self.opening = false;
         }
@@ -102,6 +131,12 @@ impl App {
             if self.metrics.active {
                 self.timer(SAVED, 3100)
             }
+        }
+        if drew_captions {
+            unsafe {
+                GdiFlush();
+            }
+            self.trace("map_text");
         }
         if self.metrics.active
             && !photo_only

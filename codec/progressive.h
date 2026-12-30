@@ -101,10 +101,14 @@ static JBLOCKARRAY access_blocks(j_common_ptr c,jvirt_barray_ptr opaque,
     if (s->store->final_pass) {
         size_t offset=(size_t)start*p->width*sizeof(JBLOCK);
         if (write || offset<p->released) failed(c);
-        /* This is the last forward-only read with block smoothing disabled.
-         * Reclaim the first 2 MiB once per plane. More frequent decommits
-         * slow down output without reducing its high-water mark. */
-        const size_t prefix=2u<<20;
+        /* This last read is forward-only with block smoothing disabled.
+         * Subsampled planes reach the same image row with fewer blocks.
+         * Drop their prefix at about the same time as the first plane,
+         * before the fitted output buffer is allocated. One call per plane. */
+        const struct Plane *first=&s->store->planes[0];
+        size_t prefix=2u<<20;
+        if (p->width<=first->width/2) prefix/=2;
+        if (p->height<=first->height/2) prefix/=2;
         if (!p->released && offset>=prefix &&
             VirtualFree(p->blocks,prefix,MEM_DECOMMIT))
             p->released=prefix;

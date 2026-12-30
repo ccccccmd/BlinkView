@@ -59,7 +59,7 @@ impl App {
             }
         }
     }
-    pub(super) fn draw(&self, c: &mut Canvas) {
+    pub(super) fn draw(&self, c: &mut Canvas, photo: bool) {
         if let Some(panel) = &self.settings {
             let inner = self.panel_interior();
             let dirty = c.dirty;
@@ -70,7 +70,7 @@ impl App {
             }
         }
         let l = &self.layout;
-        if l.port.overlaps(c.dirty) {
+        if photo && l.port.overlaps(c.dirty) {
             self.image_scene(c)
         }
         if l.head.overlaps(c.dirty) {

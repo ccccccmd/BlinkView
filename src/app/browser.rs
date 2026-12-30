@@ -28,6 +28,7 @@ impl App {
             // Keep F5 inside a selection, including files from multiple directories.
             self.cache.clear();
             self.thumbs.clear();
+            self.cells = Default::default();
             self.start(self.current, self.turns);
         } else if !self.files.is_empty() {
             self.open(vec![self.files.path(self.current)])
@@ -42,6 +43,7 @@ impl App {
         self.workers.cancel_album();
         self.cache.clear();
         self.thumbs.clear();
+        self.cells = Default::default();
         self.scroll = None;
         self.flipped = false;
         self.displayed = None;
@@ -51,6 +53,7 @@ impl App {
         self.view = None;
         self.info = false;
         self.reading = false;
+        self.opening_map = false;
         self.target = 0;
         self.current = 0;
         self.turns = 0;
@@ -86,6 +89,14 @@ impl App {
             self.workers.invalidate();
             self.commit(Some(f), None, turns);
             return;
+        }
+        // On a cache miss the currently displayed frame becomes a neighbor.
+        // Evict its oldest victim before allocating the next decode surface.
+        if index != self.current
+            && self.turns == 0
+            && let Some(frame) = &self.displayed
+        {
+            self.cache.make_room(frame);
         }
         self.timer(LOAD_HINT, 180);
         let goal = Goal::Fit(self.layout.port.size());
@@ -339,7 +350,7 @@ impl App {
                         self.files.path(i),
                         0,
                         Kind::Thumb(i),
-                        Goal::Thumb(Size::new(184, 132)),
+                        Goal::Thumb(Size::new(self.dp(84) as u32, self.dp(58) as u32)),
                     ));
                 }
             }
@@ -363,6 +374,7 @@ impl App {
     }
     pub fn trim(&mut self, minimized: bool) {
         self.gpu = None;
+        self.cells = Default::default();
         self.remember(None);
         self.cache.clear();
         if !self.film || minimized {
@@ -374,7 +386,7 @@ impl App {
             self.last_tile = None;
         }
         if self.pending.is_none() {
-            self.workers.invalidate();
+            self.workers.trim();
         }
         self.trace("trim")
     }

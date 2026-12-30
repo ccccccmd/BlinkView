@@ -157,3 +157,21 @@ fn compact_fit_matches_full_dct_render_and_saves_space() {
         assert!(photo.bitmap.pixels == rendered);
     }
 }
+
+#[test]
+fn shortened_first_page_keeps_the_full_scalers_pixel_grid() {
+    let area = Area {
+        x: 0,
+        y: 0,
+        w: 1280,
+        h: 1349,
+    };
+    for k in [0.826, 0.55, 1., 1.25] {
+        let full = open("scroll.png", Goal::Tile(area, k), 0);
+        let page = open("scroll.png", Goal::FirstPage(area, k, 1093), 0);
+        assert_eq!(page.area.h, 1093);
+        assert!(page.cost() < full.cost());
+        assert!(page.bitmap.pixels == full.bitmap.pixels[..page.bitmap.pixels.len()]);
+        assert!(page.covers(page.area, k));
+    }
+}

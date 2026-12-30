@@ -65,7 +65,15 @@ impl Canvas<'_> {
                     gpu.failed = true
                 }
             } else {
-                let font = ui_font(size, bold);
+                // Select the Windows Simplified Chinese UI face directly for
+                // short all-Han captions. Segoe UI would link the same glyphs.
+                let han =
+                    direct && !s.is_empty() && s.iter().all(|c| (0x4e00..=0x9fff).contains(c));
+                let font = ui_font(
+                    if han && !bold { self.px(dip + 1) } else { size },
+                    bold,
+                    han,
+                );
                 let old = SelectObject(self.dc, font);
                 SetTextColor(self.dc, bgr(color));
                 SetBkMode(self.dc, TRANSPARENT as i32);
@@ -85,7 +93,7 @@ impl Canvas<'_> {
                     ExtTextOutW(
                         self.dc,
                         x,
-                        r.y + (r.h - dim.cy) / 2,
+                        r.y + (r.h - dim.cy) / 2 - i32::from(han),
                         ETO_CLIPPED,
                         &rc,
                         s.as_ptr(),
@@ -105,7 +113,7 @@ impl Canvas<'_> {
     }
 }
 
-fn ui_font(size: i32, bold: bool) -> HFONT {
+fn ui_font(size: i32, bold: bool, han: bool) -> HFONT {
     unsafe {
         CreateFontW(
             -size,
@@ -121,7 +129,11 @@ fn ui_font(size: i32, bold: bool) -> HFONT {
             0,
             CLEARTYPE_QUALITY as u32,
             DEFAULT_PITCH as u32,
-            windows_sys::w!("Segoe UI"),
+            if han {
+                windows_sys::w!("Microsoft YaHei UI")
+            } else {
+                windows_sys::w!("Segoe UI")
+            },
         )
     }
 }

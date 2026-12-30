@@ -125,7 +125,7 @@ fn decode_bytes(
 // Chroma samples are shared by a 2x2 block. Include the preceding row/column
 // when the region starts at an odd offset, keeping the coordinates exact.
 fn aligned(raw: Area, desired: Size, goal: Goal) -> (Area, Size) {
-    if let Goal::Tile(_, k) = goal {
+    if let Goal::Tile(_, k) | Goal::FirstPage(_, k, _) = goal {
         let x = raw.x & !1;
         let y = raw.y & !1;
         let area = Area {

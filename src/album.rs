@@ -6,17 +6,60 @@ use std::{
 };
 // A scanned directory shares one parent. Explicit selections can have
 // duplicate names in different folders and retain their absolute paths.
-#[derive(Default)]
 pub struct Album {
     folder: Option<PathBuf>,
-    entries: Box<[PathBuf]>,
+    entries: Entries,
+}
+
+enum Entries {
+    Paths(Box<[PathBuf]>),
+    Names { text: Box<str>, ends: Box<[usize]> },
+}
+
+impl Entries {
+    // Keep the original OS strings if even one name is not valid UTF-8.
+    // Offsets always come from complete strings, never from a byte scan.
+    fn compact(items: &[PathBuf]) -> Option<Self> {
+        let bytes = items
+            .iter()
+            .try_fold(0usize, |sum, p| sum.checked_add(p.to_str()?.len()))?;
+        let mut text = String::with_capacity(bytes);
+        let mut ends = Vec::with_capacity(items.len() + 1);
+        ends.push(0);
+        for item in items {
+            text.push_str(item.to_str()?);
+            ends.push(text.len());
+        }
+        Some(Self::Names {
+            text: text.into_boxed_str(),
+            ends: ends.into_boxed_slice(),
+        })
+    }
+    fn len(&self) -> usize {
+        match self {
+            Self::Paths(paths) => paths.len(),
+            Self::Names { ends, .. } => ends.len() - 1,
+        }
+    }
+    fn name(&self, index: usize) -> &Path {
+        match self {
+            Self::Paths(paths) => &paths[index],
+            Self::Names { text, ends } => Path::new(&text[ends[index]..ends[index + 1]]),
+        }
+    }
+}
+
+impl Default for Album {
+    fn default() -> Self {
+        Vec::new().into()
+    }
 }
 
 impl From<Vec<PathBuf>> for Album {
     fn from(entries: Vec<PathBuf>) -> Self {
         Self {
             folder: None,
-            entries: entries.into_boxed_slice(),
+            entries: Entries::Paths(entries.into_boxed_slice()),
         }
     }
 }
@@ -44,22 +87,22 @@ impl Album {
                 items.insert(0, selected.to_owned());
                 0
             });
-        (
-            Self {
-                folder,
-                entries: items.into_boxed_slice(),
-            },
-            start,
-        )
+        let packed = if folder.is_some() && items.len() >= 256 {
+            Entries::compact(&items)
+        } else {
+            None
+        };
+        let entries = packed.unwrap_or_else(|| Entries::Paths(items.into_boxed_slice()));
+        (Self { folder, entries }, start)
     }
     pub fn len(&self) -> usize {
         self.entries.len()
     }
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.entries.len() == 0
     }
     pub fn name(&self, index: usize) -> &Path {
-        &self.entries[index]
+        self.entries.name(index)
     }
     pub fn path(&self, index: usize) -> PathBuf {
         let entry = self.name(index);
@@ -69,9 +112,10 @@ impl Album {
         }
     }
     pub fn matches(&self, index: usize, path: &Path) -> bool {
-        let Some(entry) = self.entries.get(index) else {
+        if index >= self.len() {
             return false;
-        };
+        }
+        let entry = self.name(index);
         if let Some(dir) = &self.folder {
             path.parent() == Some(dir.as_path())
                 && path
@@ -179,6 +223,36 @@ mod tests {
         assert_eq!(index, 1);
         assert_eq!(mixed.path(index), other);
         assert_ne!(mixed.path(0), mixed.path(index));
+    }
+    #[test]
+    fn compact_names_preserve_boundaries_and_selection() {
+        let folder = PathBuf::from(r"C:\相册");
+        let list: Vec<_> = (0..512)
+            .map(|i| PathBuf::from(format!("旅行🌊 {i}.png")))
+            .collect();
+        let chosen = folder.join(&list[153]);
+        let (album, index) = Album::scanned(Some(folder.clone()), list.clone(), chosen.clone());
+        assert!(matches!(album.entries, Entries::Names { .. }));
+        assert_eq!(index, 153);
+        assert!(album.matches(index, &chosen));
+        assert!(!album.matches(list.len(), &chosen));
+        for (i, name) in list.iter().enumerate() {
+            assert_eq!(album.name(i), name);
+            assert_eq!(album.path(i), folder.join(name));
+        }
+    }
+    #[test]
+    fn unpaired_utf16_remains_lossless() {
+        use std::os::windows::ffi::OsStringExt;
+        let name = PathBuf::from(std::ffi::OsString::from_wide(&[0xd800, 46, 112, 110, 103]));
+        let folder = PathBuf::from(r"D:\images");
+        let mut names = vec![PathBuf::from("a.jpg"); 256];
+        names.push(name.clone());
+        let path = folder.join(&name);
+        let (album, i) = Album::scanned(Some(folder), names, path.clone());
+        assert_eq!(i, 256);
+        assert_eq!(album.name(i), name);
+        assert_eq!(album.path(i), path);
     }
     #[test]
     fn order() {
