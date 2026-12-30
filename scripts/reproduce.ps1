@@ -62,9 +62,16 @@ try {
     }
     & cargo test @flags
     if ($LASTEXITCODE) { throw 'Release tests failed' }
-    & cargo build @flags
-    if ($LASTEXITCODE) { throw 'Release build failed' }
+    # GNU ld sorts PE import sections by archive path. Keep these imports
+    # after release\deps in the same target directory even on another drive.
     $target=if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { 'target' }
+    $imports=(New-Item -ItemType Directory -Force -Path (Join-Path $target 'runtime-imports')).FullName
+    $runtime=Join-Path $sysroot 'lib\rustlib\x86_64-pc-windows-gnu\lib\self-contained'
+    foreach ($name in 'libkernel32.a','libmsvcrt.a','libntdll.a') {
+        Copy-Item -LiteralPath (Join-Path $runtime $name) -Destination $imports
+    }
+    & cargo rustc @flags --bin BlinkView -- "-Lnative=$imports"
+    if ($LASTEXITCODE) { throw 'Release build failed' }
     $digest=Get-FileHash -LiteralPath (Join-Path $target 'release\BlinkView.exe') -Algorithm SHA256
     if ($ExpectedSha256 -and $digest.Hash -ne $ExpectedSha256) {
         throw "Binary checksum differs: $($digest.Hash)"
