@@ -81,8 +81,31 @@ jobs:
         run: |
           npm ci --ignore-scripts --prefix scripts
           node scripts/node_modules/playwright-core/cli.js install --with-deps chromium
+      - name: Check release safeguards
+        run: python3 -B scripts/test_release.py
       - name: Build and check both locales
         run: |
           python3 site/test_build.py
           python3 site/build.py --out dist/site --repository "$GITHUB_REPOSITORY"
           node scripts/check-site.cjs dist/site
+
+  draft:
+    name: Create release draft
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [windows, site]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the artifact from this run and create a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name BlinkView-windows-x64 --dir dist
+          python3 scripts/release.py "$GITHUB_REF_NAME" --draft dist

@@ -1,6 +1,11 @@
 name: Pages
 
 on:
+  workflow_call:
+    inputs:
+      expected_tag:
+        type: string
+        required: true
   workflow_dispatch:
   release:
     types: [published, edited, unpublished, deleted]
@@ -29,7 +34,7 @@ jobs:
       contents: read
       pages: read
     outputs:
-      enabled: ${{ steps.state.outputs.enabled }}
+      enabled: ${{ steps.links.outputs.deploy }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,8 +60,24 @@ jobs:
         run: |
           python3 site/test_build.py
           python3 site/build.py --repository "$GITHUB_REPOSITORY" --out dist/site --releases "$RUNNER_TEMP/releases.json" --site-url "$SITE_URL"
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+      - name: Check the release links before deployment
+        id: links
         if: steps.state.outputs.enabled == 'true'
+        env:
+          EXPECTED_TAG: ${{ inputs.expected_tag }}
+        run: |
+          tag="$(python3 -c 'import tomllib; print("v" + tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+          for page in dist/site/index.html dist/site/zh-CN/index.html; do
+            if [[ -n "$EXPECTED_TAG" ]]; then
+              grep -Fq "/releases/download/$EXPECTED_TAG/SHA256SUMS.txt" "$page"
+            elif [[ "$GITHUB_EVENT_NAME" == push ]] && grep -Fq '/releases/download/' "$page" && ! grep -Fq "/releases/download/$tag/" "$page"; then
+              echo "Keeping the current site until $tag is public."
+              exit 0
+            fi
+          done
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.links.outputs.deploy == 'true'
         with:
           path: dist/site
 

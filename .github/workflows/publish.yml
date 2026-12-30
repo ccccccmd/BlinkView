@@ -1,0 +1,52 @@
+name: Publish release
+run-name: Publish ${{ inputs.tag }} and update Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Reviewed annotated tag, for example v1.1.0
+        type: string
+        required: true
+      manifest_sha256:
+        description: SHA-256 of SHA256SUMS.txt from the independent Windows build
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-blinkview
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Verify draft and publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag, notes and all three downloads before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          MANIFEST: ${{ inputs.manifest_sha256 }}
+        run: python3 scripts/release.py "$TAG" --publish "$MANIFEST"
+
+  pages:
+    name: Refresh downloads
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+    with:
+      expected_tag: ${{ inputs.tag }}

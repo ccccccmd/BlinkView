@@ -33,9 +33,9 @@ Pages 仅在公开仓库中运行。仓库为私有时，CI 构建并检查网�
 1. In **Settings → Pages → Build and deployment**, select **GitHub Actions**. Run the [Pages workflow](../.github/workflows/pages.yml) manually once, or push a website change to `main`.
 2. The build selects the highest complete stable `vX.Y.Z` version among the latest 50 releases. The installer, portable ZIP and SHA-256 manifest must all be uploaded and nonempty. A missing file leaves the previous complete release in place.
 3. The workflow uploads only `dist/site` to Pages. A separate job deploys it. A published, edited or removed release refreshes the links. When adding assets after a release has been published, run Pages again.
-4. The [CI workflow](../.github/workflows/ci.yml) builds packages for review. It never creates a release. Upload the installer, ZIP and `SHA256SUMS.txt` from the same verified CI build to a GitHub Release.
+4. Tag [CI](../.github/workflows/ci.yml) creates a draft after both checks pass. A push that changes the app version keeps the existing site live until the matching downloads are public. [Publish release](../.github/workflows/publish.yml) calls Pages directly and checks both languages for the new tag. See the [release checklist](releasing.md).
 
-在仓库「设置 → Pages」里将来源选为 GitHub Actions，手动运行一次 Pages 工作流，或向 `main` 推送网站改动。官网从最近 50 个发行版中选取版本号最高、安装包、便携包和校验文件均已上传的正式版。新版本缺少文件时，继续提供上一份完整下载。草稿和预发布不进入官网。后补附件时需重跑 Pages。发布步骤见[发版检查清单](releasing.md)。
+在仓库「设置 → Pages」里将来源选为 GitHub Actions，手动运行一次 Pages 工作流，或向 `main` 推送网站改动。官网从最近 50 个发行版中选取版本号最高、安装包、便携包和校验文件均已上传的正式版。新版本缺少文件时，继续提供上一份完整下载。草稿和预发布不进入官网。主分支提前更新版本号时，官网继续保留原页面。标签构建通过后由 CI 创建草稿，发布工作流会直接调用 Pages 并核对两种语言的版本。发布步骤见[发版检查清单](releasing.md)。
 
 ## Motion · 动效
 
