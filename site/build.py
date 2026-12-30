@@ -64,7 +64,7 @@ def gallery(titles, base):
             f'style="clip-path:polygon(0 100%, {points}, 100% 100%)"></div>'
         )
         thumbs.append(
-            f'<button data-name="{title}" aria-label="{title}" aria-pressed="{str(not i).lower()}">'
+            f'<button aria-label="{title}" aria-pressed="{str(not i).lower()}">'
             f'<img src="{base}media/{name}-thumb.webp" alt="" width="192" height="88"></button>'
         )
     return "\n".join(layers), "\n".join(ridges), "\n".join(thumbs)
@@ -172,7 +172,7 @@ def render(out, repository, code, tag, assets, local=False, site_url=""):
         alternate="../index.html" if zh else "zh-CN/index.html",
         repo=repo, manual=manual, notes=tree + "CHANGELOG.md", contributing=tree + "CONTRIBUTING.md",
         license=tree + "LICENSE", chapters=chapters, frames=frames, rows=labels,
-        landscapes=landscapes, ridges=ridges, thumbs=thumbs, first_name=data["photos"][0],
+        landscapes=landscapes, ridges=ridges, thumbs=thumbs,
         metrics=metric_buttons(data), explain=data["explanations"][0],
         explanations=escape("|".join(data["explanations"])),
         unit=data["units"][0], units="|".join(data["units"]),

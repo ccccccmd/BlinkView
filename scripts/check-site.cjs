@@ -67,25 +67,28 @@ async function checkSlideshow(browser) {
     });
     observer.observe(document.querySelector('.hero'));
   }));
-  const current = () => page.locator('.counter').textContent();
+  const thumbs = page.locator('.thumbs button');
+  const selected = index => thumbs.nth(index - 1).getAttribute('aria-pressed');
   const advance = async index => {
     await page.clock.fastForward(2999);
-    assert.equal(await current(), '0' + (index === 1 ? 3 : index - 1) + ' / 03');
+    assert.equal(await selected(index === 1 ? 3 : index - 1), 'true');
     await page.clock.fastForward(1);
     await page.locator('.thumbs button:nth-child(' + index + ')[aria-pressed=true]').waitFor();
-    assert.equal(await current(), '0' + index + ' / 03');
   };
   for (const index of [2, 3, 1]) await advance(index);
-  const button = page.locator('.playback');
-  await button.press('Space');
-  assert.equal(await button.getAttribute('aria-label'), 'Play slideshow');
+  await thumbs.first().press('Space');
+  assert.equal(await thumbs.first().getAttribute('aria-description'), 'Play slideshow');
   await page.clock.fastForward(9000);
-  assert.equal(await current(), '01 / 03');
-  await button.press('Enter');
+  assert.equal(await selected(1), 'true');
+  await thumbs.first().press('Enter');
   await page.clock.fastForward(2200);
-  await page.locator('.next').press('Enter');
+  await thumbs.nth(1).press('Enter');
   await page.locator('.thumbs button:nth-child(2)[aria-pressed=true]').waitFor();
   await advance(3);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.locator('.thumbs [aria-description="Play slideshow"]').waitFor();
+  await page.clock.fastForward(9000);
+  assert.equal(await selected(3), 'true');
   await page.close();
 }
 
@@ -108,10 +111,12 @@ async function verify(browser, lang, width, height) {
     return route.abort();
   });
   await page.goto(base + prefix + (zh ? 'zh-CN/' : '') + 'index.html');
-  const control = page.locator('.playback');
+  assert.equal(await page.locator('.hero .caption, .hero output, .hero .counter, .hero .file').count(), 0);
+  assert.equal(await page.locator('.hero button').count(), 3);
+  assert.equal(await page.locator('.thumbs button[aria-label]').count(), 3);
+  const control = page.locator('.thumbs [aria-pressed=true]');
   const label = reduced ? (zh ? '播放轮播' : 'Play slideshow') : (zh ? '暂停轮播' : 'Pause slideshow');
-  assert.equal(await control.getAttribute('aria-label'), label);
-  assert.equal(await page.locator('.caption output').getAttribute('aria-live'), reduced ? 'polite' : 'off');
+  assert.equal(await control.getAttribute('aria-description'), label);
   if (!reduced) await control.evaluate(button => button.click());
   const checkSize = async () => {
     const size = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -133,7 +138,7 @@ async function verify(browser, lang, width, height) {
     'Downloads must fit their column at ' + width);
   assert.equal(await page.locator('#menu').isVisible(), mobile);
   if (mobile) {
-    for (const button of await page.locator('.reel button').all()) {
+    for (const button of await page.locator('.thumbs button').all()) {
       const box = await button.boundingBox();
       assert(box.width >= 44 && box.height >= 44, 'Touch targets must be at least 44px');
     }
@@ -148,7 +153,7 @@ async function verify(browser, lang, width, height) {
   await page.waitForSelector('.scene.tide:not([hidden])');
   await page.keyboard.press('ArrowRight');
   await page.waitForSelector('.scene.dune:not([hidden])');
-  await page.locator('.next').click();
+  await page.keyboard.press('ArrowRight');
   await page.waitForSelector('.scene.alpine:not([hidden])');
   await page.locator('.thumbs button').nth(1).click();
   await page.locator('.thumbs button').last().click();

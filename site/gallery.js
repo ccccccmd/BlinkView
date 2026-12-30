@@ -3,10 +3,9 @@
   const hero = document.querySelector('.hero');
   const ridges = hero.querySelectorAll('.crest');
   const frames = [...hero.querySelectorAll('.scene')].map((sky, index) => [sky, ridges[index]]);
-  const thumbs = [...hero.querySelectorAll('.thumbs button')];
+  const strip = hero.querySelector('.thumbs');
+  const thumbs = [...strip.querySelectorAll('button')];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const playback = hero.querySelector('.playback');
-  const caption = hero.querySelector('output');
   const delay = 3000;
   let playing = !reduced.matches;
   let pausedByUser = false;
@@ -33,13 +32,20 @@
     timer = setTimeout(() => show(next, timer), delay);
   }
 
+  function updateThumbs() {
+    thumbs.forEach((thumb, index) => {
+      thumb.setAttribute('aria-pressed', String(index === current));
+      if (index === current) {
+        thumb.setAttribute('aria-description', playing ? strip.dataset.pause : strip.dataset.play);
+      } else {
+        thumb.removeAttribute('aria-description');
+      }
+    });
+  }
+
   function setPlaying(enabled) {
     playing = enabled;
-    const label = enabled ? playback.dataset.pause : playback.dataset.play;
-    playback.setAttribute('aria-label', label);
-    playback.title = label;
-    playback.classList.toggle('playing', enabled);
-    caption.setAttribute('aria-live', enabled ? 'off' : 'polite');
+    updateThumbs();
     schedule();
   }
 
@@ -71,9 +77,7 @@
         layer.hidden = frame !== previous && frame !== next;
       }
     }
-    thumbs.forEach((thumb, i) => thumb.setAttribute('aria-pressed', String(i === index)));
-    hero.querySelector('.counter').textContent = String(index + 1).padStart(2, '0') + ' / 03';
-    hero.querySelector('.file').textContent = thumbs[index].dataset.name;
+    updateThumbs();
     if (!reduced.matches && next[0].animate) {
       // Fade only the upper sky so the background never flashes through.
       const fade = (layer, opacity) => layer.animate({ opacity }, {
@@ -87,10 +91,11 @@
     if (frames[current] !== previous) previous.forEach(layer => { layer.hidden = true; });
   }
 
-  playback.addEventListener('click', () => {
+  thumbs.forEach((button, index) => button.addEventListener('click', () => {
+    if (index !== current || target !== current) return show(index);
     pausedByUser = playing;
     setPlaying(!playing);
-  });
+  }));
   reduced.addEventListener('change', () => setPlaying(!reduced.matches && !pausedByUser));
   document.addEventListener('visibilitychange', schedule);
   new IntersectionObserver(([entry]) => {
@@ -98,11 +103,7 @@
     schedule();
   }, { threshold: .35 }).observe(hero);
   setPlaying(playing);
-  playback.hidden = false;
 
-  thumbs.forEach((button, index) => button.addEventListener('click', () => show(index)));
-  hero.querySelector('.prev').addEventListener('click', () => show(target - 1));
-  hero.querySelector('.next').addEventListener('click', () => show(target + 1));
   document.addEventListener('keydown', event => {
     if (!['ArrowRight', 'ArrowLeft'].includes(event.key) || event.defaultPrevented ||
         event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;

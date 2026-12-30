@@ -89,19 +89,8 @@ $page_meta
             </div>
             <p class="release">$info</p>
           </div>
-          <div class="reel" role="group" aria-label="$gallery">
-            <div class="caption">
-              <output aria-live="polite" aria-atomic="true"><span class="counter">01 / 03</span><span class="file">$first_name</span></output>
-              <button aria-label="$previous" class="prev"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
-              <button class="playback" data-pause="$pause" data-play="$play" aria-label="$pause" hidden>
-                <svg aria-hidden="true" viewBox="0 0 24 24">
-                  <path class="pause" d="M7 5h3v14H7zm7 0h3v14h-3z"/>
-                  <path class="play" d="M7 4.5 19 12 7 19.5z"/>
-                </svg>
-              </button>
-              <button aria-label="$next" class="next"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
-            </div>
-            <div class="thumbs">$thumbs</div>
+          <div class="thumbs" role="group" aria-label="$gallery" data-pause="$pause" data-play="$play">
+            $thumbs
           </div>
         </div>
       </div>
