@@ -22,8 +22,20 @@ LangString BV_Conflict 2052 "已有其他目录占用安装位置。请先检查
 LangString BV_WrongPath 1033 "This folder does not match the recorded installation."
 LangString BV_WrongPath 2052 "卸载位置与已有的安装记录不一致。"
 
-LangString BV_BadPath 1033 "Choose a short, absolute path to a local folder for BlinkView."
-LangString BV_BadPath 2052 "请选择本地磁盘上的专用文件夹，使用完整路径，长度不超过 175 个字符。"
+LangString BV_BadPath 1033 "Enter a full folder path with a drive letter, such as D:\Apps\BlinkView."
+LangString BV_BadPath 2052 "请填写带盘符的完整文件夹路径，例如 D:\Apps\BlinkView。"
+
+LangString BV_LongPath 1033 "Choose a shorter installation path. The limit is 175 characters."
+LangString BV_LongPath 2052 "安装路径过长。请将路径缩短至 175 个字符以内。"
+
+LangString BV_BadDrive 1033 "Choose a local drive or a connected USB drive."
+LangString BV_BadDrive 2052 "请选择本机磁盘或已连接的移动磁盘。"
+
+LangString BV_Protected 1033 "Choose a separate folder for BlinkView inside this directory."
+LangString BV_Protected 2052 "请在该目录下为 BlinkView 单独指定一个子文件夹。"
+
+LangString BV_Inaccessible 1033 "Setup cannot read this location. Check the path and folder permissions."
+LangString BV_Inaccessible 2052 "无法读取安装位置。请检查路径和文件夹的访问权限。"
 
 LangString BV_Admin 1033 "Installing or removing BlinkView for all users requires administrator approval."
 LangString BV_Admin 2052 "为所有用户安装或卸载 BlinkView 需要管理员批准。"

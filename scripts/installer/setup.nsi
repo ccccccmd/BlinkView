@@ -146,6 +146,9 @@ Section "BlinkView"
   ${Else}
     !insertmacro RemoveLink "${DESK}" "DesktopLink"
   ${EndIf}
+  ; Advance directly to the custom finish page after a successful install.
+  SetErrorLevel 0
+  SetAutoClose true
 SectionEnd
 
 Section "Uninstall"

@@ -106,7 +106,16 @@ FunctionEnd
 
 Function SaveOptions
   ${NSD_GetState} $DesktopBox $CreateDesktop
-  ${NSD_GetText} $Location $INSTDIR
+  ; Reject invalid characters instead of silently accepting a different name.
+  ${NSD_GetText} $Location $0
+  StrCpy $1 "$0" 1 -1
+  ${If} $1 == "\"
+    StrCpy $0 "$0" -1
+  ${EndIf}
+  StrCpy $INSTDIR "$0"
+  ${If} $0 != "$INSTDIR"
+    !insertmacro Stop "$(BV_BadPath)"
+  ${EndIf}
   Call CheckLocation
   Call RequireAdministrator
 FunctionEnd
@@ -135,6 +144,7 @@ Function SuccessPage
   ${NSD_CreateLabel} 0 95u 100% 28u "$(BV_ChooseTypes)"
   Pop $0
   GetDlgItem $0 $HWNDPARENT 1
+  SendMessage $0 0x160C 0 0 ; No elevation is needed to finish.
   ${NSD_SetText} $0 "$(BV_FinishNow)"
   nsDialogs::Show
 FunctionEnd

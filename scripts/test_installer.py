@@ -8,6 +8,7 @@ import argparse
 import ctypes
 from ctypes import wintypes as win
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import time
@@ -49,10 +50,12 @@ def remove_test_key(identifier):
         pass
 
 
-def call(exe, *args, folder=None, expect=0):
+def call(exe, *args, folder=None, in_place=False, expect=0):
     command = subprocess.list2cmdline([str(exe), "/S", *args])
-    if folder is not None:
-        # The NSIS /D argument must be the final argument, without quotes.
+    # NSIS directory overrides must be the final argument, without quotes.
+    if in_place:
+        command += " _?=" + str(exe.parent)
+    elif folder is not None:
         command += " /D=" + str(folder)
     result = subprocess.run(command, timeout=40, cwd=exe.parent.parent)
     assert result.returncode == expect, (exe.name, args, result.returncode, expect)
@@ -73,6 +76,21 @@ def locked_repair(setup, viewer, args):
         kernel.CloseHandle(handle)
 
 
+def short_name(folder):
+    # Volumes with 8.3 generation disabled can return the original spelling.
+    convert = ctypes.WinDLL("kernel32").GetShortPathNameW
+    convert.argtypes = [win.LPCWSTR, win.LPWSTR, win.DWORD]
+    convert.restype = win.DWORD
+    buffer = ctypes.create_unicode_buffer(1024)
+    size = convert(str(folder), buffer, len(buffer))
+    if not size:
+        return folder
+    assert size < len(buffer)
+    alias = Path(buffer.value)
+    assert alias.samefile(folder)
+    return alias
+
+
 def verify(setup, package, root, all_users, custom):
     scope = "all" if all_users else "current"
     options = ["/ALLUSERS", "/LANG=en"] if all_users else ["/LANG=zh-CN"]
@@ -81,14 +99,32 @@ def verify(setup, package, root, all_users, custom):
     destination = setup.parent / ("公共安装 目录" if all_users else "安装测试 目录") / "BlinkView"
     if custom:
         destination = setup.parent / ("All Users" if all_users else "自选位置") / "我的工具"
-    destination.mkdir(parents=True, exist_ok=True)
+    path = destination if custom else None
     viewer = destination / "BlinkView.exe"
     uninstaller = destination / "Uninstall.exe"
     menu = destination.parent / "Menu" / "BlinkView.lnk"
     desktop = destination.parent / "Desktop" / "BlinkView.lnk"
     outsider = destination / "photo.txt"
+    # First run must create both parent and leaf, including after elevation.
+    # The installer used to reject missing paths even though empty ones worked.
+    assert not destination.parent.exists()
+    call(setup, *options, "/DESKTOP", folder=path)
+    assert viewer.is_file() and uninstaller.is_file()
+    assert read(uninstall, "InstallLocation") == str(destination)
+    alias = short_name(destination)
+    if custom:
+        call(setup, *options, "/DESKTOP", folder=alias)
+        assert read(uninstall, "InstallLocation") == str(destination)
+    uninstall_and_wait(alias / "Uninstall.exe", uninstall)
+    assert not destination.exists() and not menu.exists() and not desktop.exists()
+
+    # Repeat with an existing parent, a regular file, then a nonempty folder.
+    destination.write_bytes(b"personal file")
+    call(setup, *options, folder=path, expect=2)
+    assert destination.read_bytes() == b"personal file"
+    destination.unlink()
+    destination.mkdir()
     outsider.write_bytes(b"personal file")
-    path = destination if custom else None
     call(setup, *options, folder=path, expect=2)
     assert not viewer.exists() and read(uninstall, "InstallLocation") is None
     assert outsider.read_bytes() == b"personal file"
@@ -111,21 +147,33 @@ def verify(setup, package, root, all_users, custom):
 
     locked_repair(setup, viewer, options)
     call(setup, *options, folder=destination.parent / "another", expect=2)
+    if custom:
+        other = destination.parent / "another"
+        other.mkdir()
+        misplaced = other / uninstaller.name
+        shutil.copyfile(uninstaller, misplaced)
+        # _?= runs this test copy in place and returns the uninstaller status.
+        call(misplaced, in_place=True, expect=2)
+        assert viewer.exists() and read(uninstall, "InstallLocation") == str(destination)
     outsider.write_bytes(b"preserve this file")
     call(setup, *options, "/NODESKTOP")
     assert not desktop.exists() and menu.is_file()
+    uninstall_and_wait(uninstaller, uninstall)
+    assert not viewer.exists() and not menu.exists()
+    assert outsider.read_bytes() == b"preserve this file"
+    assert read(command) is None and read(reg + "RegisteredApplications", "BlinkView") is None
+    assert read(reg + r"Classes\.png\OpenWithProgids", "BlinkView.Image") is None
+    assert list(destination.iterdir()) == [outsider]
+    print(f"Passed {scope} {'custom' if custom else 'default'} fresh install, repair, removal")
+
+
+def uninstall_and_wait(uninstaller, uninstall):
     call(uninstaller)
     end = time.monotonic() + 20
     while uninstaller.exists() or read(uninstall, "DisplayName") is not None:
         if time.monotonic() > end:
             raise TimeoutError("Uninstaller did not finish")
         time.sleep(.05)
-    assert not viewer.exists() and not menu.exists()
-    assert outsider.read_bytes() == b"preserve this file"
-    assert read(command) is None and read(reg + "RegisteredApplications", "BlinkView") is None
-    assert read(reg + r"Classes\.png\OpenWithProgids", "BlinkView.Image") is None
-    assert list(destination.iterdir()) == [outsider]
-    print(f"Passed {scope} {'custom' if custom else 'default'} install, repair, removal")
 
 
 def main():

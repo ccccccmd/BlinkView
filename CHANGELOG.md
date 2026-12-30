@@ -1,5 +1,12 @@
 # Changelog · 更新记录
 
+## 1.0.2
+
+- Fixed first-time setup for both installation scopes. Setup now creates missing folders and distinguishes invalid paths, long names and inaccessible locations.
+- Repair and uninstall now recognize the same folder under its Windows short name. The viewer and its icon are unchanged apart from the version number.
+
+修复首次安装时把尚未创建的目录误判为无效路径的问题。当前用户和所有用户都可以使用默认目录或自选新目录。路径格式、长度和访问权限分别给出提示。修复和卸载时可识别同一目录的 Windows 短文件名。看图功能与图标保持不变。
+
 ## 1.0.1
 
 - Added English and Simplified Chinese menus, help and setup. Press Ctrl + L to change language for the current session.
