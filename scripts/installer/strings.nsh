@@ -112,5 +112,8 @@ LangString BV_FinishNow 2052 "完成(&F)"
 LangString BV_ImageType 1033 "BlinkView image"
 LangString BV_ImageType 2052 "BlinkView 图片"
 
+LangString BV_ContextOpen 1033 "Open with BlinkView"
+LangString BV_ContextOpen 2052 "用 BlinkView 打开"
+
 LangString BV_ShellDesc 1033 "View local images, browse a folder and read long screenshots."
 LangString BV_ShellDesc 2052 "查看本地图片、浏览同一文件夹，按宽度阅读长图。"

@@ -17,7 +17,8 @@ BlinkView opens the photo you picked before it reads the rest of the folder. You
 ## Install or run directly
 
 - Run the file ending in `-win-x64-Setup.exe`. Install for the current user in `%LOCALAPPDATA%\Programs\BlinkView` or for all users in `%ProgramFiles%\BlinkView`. You can choose another folder. Installing for everyone requires an administrator.
-- Setup adds a Start menu shortcut and an entry in Open with. The desktop shortcut is optional. To make BlinkView your default viewer, choose your file types in Windows Settings → Apps → Default apps. To uninstall, go to Apps → Installed apps.
+- Right-click one supported image and choose **Open with BlinkView**. On Windows 11, choose **Show more options** first. This opens the image once and keeps your existing default viewer.
+- Setup also adds BlinkView to Start and Open with. The desktop shortcut is optional. To make BlinkView your default viewer, choose file types in Windows Settings → Apps → Default apps. To uninstall, go to Apps → Installed apps.
 - For the portable edition, extract the ZIP and run `BlinkView.exe`. This edition does not register file associations.
 - The binaries are unsigned. Check the SHA-256 values supplied with the release before running them.
 

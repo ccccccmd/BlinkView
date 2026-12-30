@@ -21,6 +21,7 @@ from installer import VERSION, compile_setup, digest
 ROOT = winreg.HKEY_CURRENT_USER
 FLAGS = winreg.KEY_READ | winreg.KEY_WOW64_64KEY
 ARP = r"Microsoft\Windows\CurrentVersion\Uninstall\BlinkView"
+TYPES = ".jpg .jpeg .jpe .jfif .png .webp .bmp .dib .gif .tif .tiff .ico .heic .heif .avif .jxr".split()
 
 
 def read(key, name=""):
@@ -140,10 +141,22 @@ def verify(setup, package, root, all_users, custom):
     command = reg + r"Classes\BlinkView.Image\shell\open\command"
     assert read(command) == f'"{viewer}" "%1"'
     assert read(reg + "RegisteredApplications", "BlinkView") == reg + r"BlinkView\Capabilities"
-    for ext in (".jpg", ".png", ".webp", ".heic", ".avif"):
+    app = reg + r"Classes\Applications\BlinkView.exe"
+    associations = reg + "Classes\\SystemFileAssociations\\"
+    label = "Open with BlinkView" if all_users else "用 BlinkView 打开"
+    assert read(app, "FriendlyAppName") == "BlinkView"
+    assert read(app + r"\shell\open\command") == f'"{viewer}" "%1"'
+    for ext in TYPES:
         assert read(reg + "Classes\\" + ext) is None
         assert read(reg + "Classes\\" + ext + r"\OpenWithProgids", "BlinkView.Image") == ""
         assert read(reg + r"BlinkView\Capabilities\FileAssociations", ext) == "BlinkView.Image"
+        assert read(app + r"\SupportedTypes", ext) == ""
+        verb = associations + ext + r"\shell\BlinkView.Open"
+        assert read(verb) == label and read(verb, "Icon") == f'"{viewer}",0'
+        assert read(verb, "MultiSelectModel") == "Single"
+        assert read(verb + r"\command") == f'"{viewer}" "%1"'
+    assert read(reg + r"Classes\*\shell\BlinkView.Open\command") is None
+    assert read(associations + r".txt\shell\BlinkView.Open\command") is None
 
     locked_repair(setup, viewer, options)
     call(setup, *options, folder=destination.parent / "another", expect=2)
@@ -163,6 +176,10 @@ def verify(setup, package, root, all_users, custom):
     assert outsider.read_bytes() == b"preserve this file"
     assert read(command) is None and read(reg + "RegisteredApplications", "BlinkView") is None
     assert read(reg + r"Classes\.png\OpenWithProgids", "BlinkView.Image") is None
+    assert read(app + r"\shell\open\command") is None
+    for ext in TYPES:
+        assert read(app + r"\SupportedTypes", ext) is None
+        assert read(associations + ext + r"\shell\BlinkView.Open\command") is None
     assert list(destination.iterdir()) == [outsider]
     print(f"Passed {scope} {'custom' if custom else 'default'} fresh install, repair, removal")
 

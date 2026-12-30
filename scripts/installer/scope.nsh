@@ -42,6 +42,18 @@ Function .onInit
   ${EndIf}
   !insertmacro UseScope all
   ReadRegStr $MachinePath SHCTX "${ARP}" "InstallLocation"
+  !insertmacro UseScope current
+  ReadRegStr $UserPath SHCTX "${ARP}" "InstallLocation"
+  ; For an interactive upgrade, prefer the only installed copy. Fresh,
+  ; silent and explicit-destination installs retain their usual defaults.
+  ${IfNot} ${Silent}
+  ${AndIf} $INSTDIR == ""
+  ${AndIf} $UserPath == ""
+  ${AndIf} $MachinePath != ""
+  ${AndIf} ${FileExists} "$MachinePath\Uninstall.exe"
+    !insertmacro UseScope all
+    StrCpy $INSTDIR "$MachinePath"
+  ${EndIf}
   ${If} $MachinePath == ""
     !ifdef TEST_CASE
       StrCpy $MachinePath "$EXEDIR\公共安装 目录\BlinkView"
@@ -49,8 +61,6 @@ Function .onInit
       StrCpy $MachinePath "$PROGRAMFILES64\BlinkView"
     !endif
   ${EndIf}
-  !insertmacro UseScope current
-  ReadRegStr $UserPath SHCTX "${ARP}" "InstallLocation"
   ${If} $UserPath == ""
     !ifdef TEST_CASE
       StrCpy $UserPath "$EXEDIR\安装测试 目录\BlinkView"

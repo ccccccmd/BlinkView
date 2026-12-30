@@ -1,5 +1,12 @@
 # Changelog · 更新记录
 
+## 1.0.3
+
+- Added **Open with BlinkView** to the classic context menu for individual images. On Windows 11, choose **Show more options**. Setup leaves the default viewer unchanged.
+- Interactive upgrades preselect the existing installation if BlinkView is installed only for all users.
+
+为支持的 16 种图片扩展名增加「用 BlinkView 打开」右键菜单。Windows 11 上先点「显示更多选项」。默认看图器保持不变。电脑上只有所有用户版时，升级向导会自动选中原安装位置。
+
 ## 1.0.2
 
 - Fixed first-time setup for both installation scopes. Setup now creates missing folders and distinguishes invalid paths, long names and inaccessible locations.
