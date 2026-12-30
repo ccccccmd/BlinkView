@@ -1,5 +1,13 @@
 # Changelog · 更新记录
 
+## 1.1.2
+
+- Large progressive JPEGs can show the first scan before expanding the full coefficient buffers. The final pass can release the first 2 MiB of each component as it finishes reading that region.
+- Folder views store the parent path once. The viewer keeps at most 16 neighboring frames within the existing 16 MiB limit. Going farther back may require decoding again.
+- Opening a window does one layout pass. Reading a sharper area leaves the navigation map and filmstrip alone when their source stays the same.
+
+部分大幅渐进式 JPEG 可以先显示预览，再展开完整解码缓冲，最终输出时可释放各分量开头已读完的 2 MiB。浏览同一目录时只存一份父路径。相邻图缓存仍限 16 MiB，最多保留 16 帧，回翻更远时可能重新解码。启动时合并重复布局，阅读长图时只更新需要补齐细节的区域。
+
 ## 1.1.1
 
 - The window starts with the file name in place. GDI draws short captions directly and lets Windows lay out long or complex text.

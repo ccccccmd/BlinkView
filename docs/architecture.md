@@ -22,11 +22,21 @@ BlinkView 用一个 Windows 原生窗口打开本地图片。首图不等目录�
 
 x64 下横向缩放用 SSE2 一次计算四个像素，尾部逐像素处理，两条路径使用相同的权重和取整方式，不增加行缓冲。只有确认不带透明度的 WIC 格式才跳过棋盘背景合成。
 
+## Preview and navigation · 预览与翻图
+
+When a progressive JPEG starts with an interleaved DC-only scan, the [virtual block callbacks](../codec/progressive.h) keep one coefficient per block and a small row window for the first component. Other components use zeroed pages from the start. libjpeg-turbo still decodes the image. Later scans expand rows of the first component as needed. Only the last forward, non-smoothed output pass can return the first 2 MiB of each plane once the read window passes it. Other scan layouts use the default memory manager.
+
+渐进式 JPEG 首次扫描覆盖全部分量且只含直流系数时，第一分量的每个块先保存一个系数，另留少量工作行。其余分量直接使用系统零页。后续扫描按需逐行展开第一分量。只有最后一次按顺序输出且关闭块平滑时，才在读完每个分量的前 2 MiB 后归还该段内存。其他扫描布局沿用 libjpeg-turbo 默认内存管理。
+
+A folder scan stores one parent path and sorted names. An explicit selection keeps full paths from every folder. Both caches use positions in the current album. Opening another album invalidates pending work and clears the caches. Prefetch waits until sorting finishes.
+
+单目录只存一份父路径和排好序的文件名，跨目录多选保留完整路径。两类缓存以当前列表的序号为键。切换列表时取消旧任务并清空缓存，排序完成后才允许预取。
+
 ## Memory · 内存
 
-[Cache](../src/cache.rs) counts pixel bytes. Neighboring frames and the previous reading region share 16 MiB. Visible thumbnails have a separate 4 MiB allowance. The current frame, active tile, temporary decoder storage and graphics resources are outside these budgets. A large progressive JPEG can require a substantial coefficient buffer. See [measurements](performance.md).
+[Cache](../src/cache.rs) counts pixel bytes. Up to 16 neighboring frames and the previous reading region share 16 MiB. Visible thumbnails have a separate 4 MiB allowance. The current frame, active tile, temporary decoder storage and graphics resources are outside these budgets. A large progressive JPEG can require a substantial coefficient buffer. See [measurements](performance.md).
 
-相邻帧和上一次阅读区域共用 16 MiB，缩略图另有 4 MiB。这个预算只覆盖可淘汰的像素缓存。当前帧、正在显示的局部区域、解码缓冲和图形资源另算。渐进式 JPEG 的系数缓冲会抬高峰值。
+最多 16 张相邻图片和上一次阅读区域共用 16 MiB，缩略图另有 4 MiB。这个预算只覆盖可淘汰的像素缓存。当前帧、正在显示的局部区域、解码缓冲和图形资源另算。渐进式 JPEG 的系数缓冲会抬高峰值。
 
 ## Local preferences · 本地设置
 

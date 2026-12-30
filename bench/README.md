@@ -32,6 +32,26 @@ To alternate two builds on one directory, use the same 20 MiB cache budget in bo
 python bench/stress.py $exe --baseline path/to/BlinkView-v1.1.0.exe --runs 3
 ~~~
 
+## Regression checks · 多版本回归检查
+
+Run this locally with two previously built executables. Work on the same computer and keep the monitor settings fixed. Each metric uses the better of the two reference builds in this run. A fresh output directory keeps prior results intact. GitHub CI tests the comparison logic without relying on timing from a shared runner.
+
+使用两个历史版本和当前候选版，在同一台电脑交错运行。每项指标分别按本轮两个历史版本的较优成绩比较。输出写入新的目录，保留上次结果。CI 只测试比较逻辑，实际时延在固定的 Windows 交互环境测量。
+
+~~~powershell
+python bench/performance.py --baseline 110=path/to/1.1.0.exe --baseline 111=path/to/1.1.1.exe --candidate 112=target/release/BlinkView.exe --out bench/out/run-01
+python bench/regression.py bench/out/run-01
+python -B -m unittest discover -s bench -p "test_*.py"
+~~~
+
+Use --extra for an additional photo, --samples for a different sample directory, and --motion-runs to increase interaction repetitions. The six generated samples are required. The output includes hashes and sample names. Review them before sharing.
+
+默认每张图启动 25 次，内存单独测 5 次，滚轮与首次操作各 12 次，压力测试各 5 轮。可用 --extra 增加一张照片，--samples 指定样片目录，--motion-runs 增加交互次数。输出仅含文件名、摘要和测量数据，分享前检查文件名。keyboard.csv 供额外诊断，主要交互判定使用 motion.csv。压力测试在屏幕外运行，其他数据来自隔离桌面。
+
+The checker rejects unmatched cases, different sample hashes and mixed viewports. For higher values it resamples paired rounds 1,000 times against the faster baseline. A positive lower 2.5th percentile of the differences triggers a regression and exit code 1. A slower point estimate alone is marked watch. Rerun flagged cases independently before a release. This is a diagnostic, with no multiple-comparison correction.
+
+检查器拒绝缺失轮次、样片摘要不一致或窗口尺寸变化的结果。候选版偏慢时，按轮次成对有放回抽样 1,000 次。与较优基线的差值若在第 2.5 百分位仍为正，标为 regression 并返回退出码 1。单看中位数或 P95 偏高、但结果波动较大时标为 watch。报告保留所有变慢项。小样本和多指标比较都可能误报，发布前应独立复测。
+
 ## 新进程与窗口内交互
 
 ~~~powershell
@@ -54,6 +74,7 @@ python bench/startup.py --desktop --trace-only --settle --exe $case --runs 5 --o
 | entry_ms | Rust 入口到首幅绘制提交 |
 | first_ms、full_ms | 发起启动到首幅可辨、最终适窗画面绘制提交 |
 | controls_ms | 发起启动到首次完成控件绘制 |
+| first_peak_mib | 截至首图提交时采样到的峰值私有提交量，工作线程可能已开始下一次扫描 |
 | private_mib、peak_mib | 进程当前私有提交量、截至采样点的峰值私有提交量 |
 | working_mib、peak_working_mib | 工作集、截至采样点的峰值工作集 |
 | cache_mib | 可淘汰的图像像素容量，包括暂存的上一阅读区域 |

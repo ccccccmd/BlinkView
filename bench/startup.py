@@ -38,7 +38,7 @@ def trial(exe, path, renderer, surface, settle, trace_only=False, wait_controls=
                     entry_ms=first.entry_us/1000, first_ms=first.since(v.start),
                     raster_ms=1000*(raster-v.start)/first.hz if raster else math.nan,
                     print_ms=1000*(raster-start_print)/first.hz if raster else math.nan,
-                    full_ms=last.since(v.start), controls_ms=controls, private_mib=end.private/MIB,
+                    full_ms=last.since(v.start), controls_ms=controls, first_peak_mib=first.peak_private/MIB, private_mib=end.private/MIB,
                     peak_mib=end.peak_private/MIB, working_mib=end.working/MIB,
                     peak_working_mib=end.peak_working/MIB, cache_mib=end.cache/MIB)
 

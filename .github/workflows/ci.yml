@@ -48,6 +48,8 @@ jobs:
           version = tomllib.loads(Path("Cargo.toml").read_text("utf-8"))["package"]["version"]
           if os.environ["GITHUB_REF_NAME"] != f"v{version}":
               raise SystemExit(f"Expected tag v{version}")
+      - name: Check benchmark comparisons
+        run: python -B -m unittest discover -s bench -p "test_*.py"
       - name: Check formatting and run the Windows build
         shell: pwsh
         run: ./scripts/windows.ps1 -Check

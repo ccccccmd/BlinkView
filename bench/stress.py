@@ -1,5 +1,6 @@
 """Stress navigation, decoded-byte limits and idle eviction on files generated here."""
 import argparse
+import csv
 import ctypes as c
 from ctypes import wintypes as w
 import os
@@ -60,7 +61,8 @@ def stress(exe, folder, count, steps):
                     dib.paint(v)
                     if index <= 100:
                         assert dib.rgb(dib.width//2, dib.height//2)[0] == index
-            print(f'{steps} sequential flips {event.since(start):.2f} ms')
+            elapsed = event.since(start)
+            print(f'{steps} sequential flips {elapsed:.2f} ms')
             v.key('G')
             v.key(36)
             v.wait('image', index=1)
@@ -88,6 +90,29 @@ def stress(exe, folder, count, steps):
         v.wait('image', index=2)
         assert v.title.startswith('图 2.png ')
         v.sync()
+        return dict(first_ms=image.since(v.start), scan_ms=scan.since(image.tick),
+                    flips_ms=elapsed, cache_mib=peak/MIB, idle_mib=current.private/MIB,
+                    trim_mib=trim.private/MIB, peak_mib=trim.peak_private/MIB,
+                    width=v.size[0], height=v.size[1], files=count, steps=steps,
+                    gdi_delta=after[0]-before[0], user_delta=after[1]-before[1])
+
+
+def compare(cases, runs, count, steps, out=None):
+    rows = []
+    with tempfile.TemporaryDirectory(prefix='BlinkView-Stress-') as d:
+        make_album(Path(d), count)
+        for n in range(runs):
+            for label, exe in cases:
+                print(f'{label} run {n+1}', flush=True)
+                row = stress(exe, Path(d), count, steps)
+                rows.append(dict(label=label, run=n+1, **row))
+            cases = cases[1:] + cases[:1]
+    if out:
+        out.parent.mkdir(exist_ok=True, parents=True)
+        with out.open('w', encoding='utf8', newline='') as f:
+            writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
 
 
 if __name__ == '__main__':
@@ -97,15 +122,10 @@ if __name__ == '__main__':
     parser.add_argument('--runs', type=int, default=1)
     parser.add_argument('--count', type=int, default=10000)
     parser.add_argument('--steps', type=int, default=500)
+    parser.add_argument('--out', type=Path)
     args = parser.parse_args()
     assert args.count > max(100, args.steps) and args.runs > 0 and args.steps > 0
-    with tempfile.TemporaryDirectory(prefix='BlinkView-Stress-') as d:
-        make_album(Path(d), args.count)
-        cases = [('candidate', args.exe)]
-        if args.baseline:
-            cases.insert(0, ('baseline', args.baseline))
-        for n in range(args.runs):
-            for label, exe in cases:
-                print(f'{label} run {n+1}', flush=True)
-                stress(exe, Path(d), args.count, args.steps)
-            cases.reverse()
+    cases = [('candidate', args.exe)]
+    if args.baseline:
+        cases.insert(0, ('baseline', args.baseline))
+    compare(cases, args.runs, args.count, args.steps, args.out)
