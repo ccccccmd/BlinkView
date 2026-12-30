@@ -1,7 +1,7 @@
 //! The C side writes one bounded strip at a time. No source row survives the
 //! callback. Preview and thumbnail sampling keep the existing half-pixel grid.
 use crate::geometry::Size;
-use crate::pixels::{Bitmap, Candidate, Failure, Goal, Result};
+use crate::pixels::{Bitmap, Candidate, Failure, Frame, Goal, Result};
 use crate::raster::Reducer;
 
 // A sequential JPEG needs only a few rows to amortize the FFI call.
@@ -84,8 +84,15 @@ enum Mode {
 }
 
 impl Strips {
-    pub(super) fn new(input: Size, dst: Size, preview: bool, goal: Goal) -> Result<Self> {
-        let preserve = matches!(goal, Goal::Open(_));
+    pub(super) fn new(
+        input: Size,
+        dst: Size,
+        preview: bool,
+        goal: Goal,
+        source: Size,
+    ) -> Result<Self> {
+        let preserve = matches!(goal, Goal::Open(port)
+            if Frame::covers_scale(input, source, 1.2 * source.fit_scale(port)));
         let mode = if goal.is_thumb() {
             Mode::Sample(Sample::new(input, dst)?)
         } else if preview {
@@ -168,7 +175,7 @@ mod tests {
     fn final_buffer_is_deferred_until_the_first_final_row() {
         let input = Size::new(64, 16);
         let target = Size::new(32, 8);
-        let mut s = Strips::new(input, target, true, Goal::Open(target)).unwrap();
+        let mut s = Strips::new(input, target, true, Goal::Open(target), input).unwrap();
         let pixels = vec![255; (input.pixels() * 4) as usize];
         assert!(s.push(0, &pixels));
         assert!(matches!(s.mode, Mode::Sample(_)));
@@ -183,7 +190,7 @@ mod tests {
         let target = Size::new(117, 132);
         let src: Vec<_> = (0..input.pixels() * 4).map(|i| (i % 251) as u8).collect();
         let expected = Bitmap::preview(&src, input, target).unwrap();
-        let mut strips = Strips::new(input, target, false, Goal::Thumb(target)).unwrap();
+        let mut strips = Strips::new(input, target, false, Goal::Thumb(target), input).unwrap();
         for (i, band) in src.chunks((input.w * ROWS * 4) as usize).enumerate() {
             assert!(strips.push(i as u32 * ROWS, band));
         }

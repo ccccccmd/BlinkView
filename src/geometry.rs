@@ -22,11 +22,13 @@ impl Size {
     pub fn flipped(self) -> Self {
         Self::new(self.h, self.w)
     }
-    pub fn fit(self, dst: Self) -> Self {
-        let factor = (dst.w as f64 / self.w as f64)
+    pub fn fit_scale(self, dst: Self) -> f64 {
+        (dst.w as f64 / self.w as f64)
             .min(dst.h as f64 / self.h as f64)
-            .min(1.);
-        self.scaled(factor)
+            .min(1.)
+    }
+    pub fn fit(self, dst: Self) -> Self {
+        self.scaled(self.fit_scale(dst))
     }
     pub fn scaled(self, k: f64) -> Self {
         Self::new(

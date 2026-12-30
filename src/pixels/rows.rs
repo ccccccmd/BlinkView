@@ -22,8 +22,6 @@ impl Candidate {
             || input.h > 4096
             || input.w < fit.w
             || input.h < fit.h
-            || input.w * 5 < fit.w * 6
-            || input.h * 5 < fit.h * 6
             || input.pixels() > fit.pixels() * 2
             || !delta::available()
         {

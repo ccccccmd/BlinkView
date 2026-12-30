@@ -245,7 +245,7 @@ pub fn decode(
         return Err(Failure::TooBig);
     }
     let strips = sized
-        .map(|dst| Strips::new(r.size(), dst, early, goal))
+        .map(|dst| Strips::new(r.size(), dst, early, goal, full))
         .transpose()?;
     let height = if strips.is_some() {
         r.h.min(strips::band_height(r.w, early))

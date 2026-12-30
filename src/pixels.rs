@@ -326,10 +326,13 @@ impl Frame {
         if !self.area.contains(r) {
             return false;
         }
+        Self::covers_scale(self.bitmap.size, self.area.size(), scale)
+    }
+    // A retained decode grid must pass the same test as the displayed frame.
+    pub(crate) fn covers_scale(grid: Size, source: Size, scale: f64) -> bool {
         let k = scale.min(1.);
-        let rounded = self.area.size().scaled(k);
-        self.scale() + 0.002 >= k
-            || (self.bitmap.size.w >= rounded.w && self.bitmap.size.h >= rounded.h)
+        let rounded = source.scaled(k);
+        source.fit_scale(grid) + 0.002 >= k || (grid.w >= rounded.w && grid.h >= rounded.h)
     }
     pub fn cost(&self) -> usize {
         self.bitmap.cost()

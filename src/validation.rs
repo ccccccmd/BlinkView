@@ -214,6 +214,29 @@ fn opening_keeps_the_quarter_grid_when_it_fits() {
 }
 
 #[test]
+fn one_wheel_step_uses_the_display_tolerance_at_125_percent_dpi() {
+    let src = Size::new(6000, 4000);
+    let grid = Size::new(1500, 1000);
+    let port = Size::new(1575, 839);
+    let step = 1.2 * src.fit_scale(port);
+    assert!(Frame::covers_scale(grid, src, step));
+    assert!(!Frame::covers_scale(
+        grid,
+        src,
+        1.2 * src.fit_scale(Size::new(1575, 841))
+    ));
+    let name = "lake-24MP-seq.jpg";
+    let photo = open(name, Goal::Open(port), 0);
+    let fitted = open(name, Goal::Fit(port), 0);
+    assert!(photo.cost() <= fitted.cost());
+    if is_x86_feature_detected!("ssse3") && is_x86_feature_detected!("bmi2") {
+        assert!(photo.bitmap.encoded());
+        assert!(photo.covers(src.bounds(), step));
+        assert!(photo.bitmap.bgra() == open(name, Goal::Tile(src.bounds(), 0.25), 0).bitmap.pixels);
+    }
+}
+
+#[test]
 fn projected_jpeg_tile_matches_the_aligned_dct_crop() {
     use crate::{geometry::Rect, raster};
     let region = Area {
