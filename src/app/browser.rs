@@ -210,7 +210,7 @@ impl App {
         if !partial {
             self.timer(REFINE, 115);
             self.timer(IDLE, 210);
-            self.timer(TRIM, 12000);
+            self.timer(TRIM, CACHE_IDLE_MS);
             if self.metrics.active {
                 self.timer(STATS, 800);
             }

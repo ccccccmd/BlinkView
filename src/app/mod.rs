@@ -35,6 +35,7 @@ const IDLE: usize = 3;
 const TIP: usize = 4;
 const LOAD_HINT: usize = 5;
 const TRIM: usize = 6;
+const CACHE_IDLE_MS: u32 = 6000;
 const HOVER: usize = 7;
 const SAVED: usize = 8;
 const STATS: usize = 9;
@@ -130,10 +131,10 @@ impl App {
             toast: None,
             load_hint: false,
             tooltip: false,
-            thumbs: Cache::new(4),
+            thumbs: Cache::new(crate::cache::THUMB_MIB),
             pending: None,
             workers,
-            cache: Cache::new(28),
+            cache: Cache::new(crate::cache::NEIGHBOR_MIB),
             direction: 1,
             flipped: false,
             scroll: None,

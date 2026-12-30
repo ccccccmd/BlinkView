@@ -3,6 +3,8 @@
 use crate::geometry::{Area, Orient, Size};
 use crate::pixels::{Bitmap, DISPLAY_PIXELS, Failure, Frame, Goal, Result};
 use core::ffi::{c_int, c_void};
+mod strips;
+use strips::Strips;
 
 #[repr(C)]
 struct Request {
@@ -24,6 +26,7 @@ unsafe extern "C" {
         dst: *mut u8,
         len: usize,
         check: unsafe extern "C" fn(*mut c_void, c_int) -> c_int,
+        strip: Option<unsafe extern "C" fn(*mut c_void, u32, u32) -> c_int>,
         ctx: *mut c_void,
     ) -> c_int;
 }
@@ -31,25 +34,47 @@ struct Context<'a> {
     cancelled: &'a dyn Fn() -> bool,
     show: &'a dyn Fn(Frame),
     ptr: *const u8,
+    strips: Option<Strips>,
     size: Size,
     source: Size,
     orientation: Orient,
     bytes: u64,
 }
+unsafe extern "C" fn receive(ctx: *mut c_void, y: u32, rows: u32) -> c_int {
+    // SAFETY: C calls synchronously with initialized BGRA rows, reusing the
+    // scratch allocation only after we return. No borrowed pixels escape.
+    let c = unsafe { &mut *ctx.cast::<Context<'_>>() };
+    if (c.cancelled)() {
+        return 2;
+    }
+    if rows == 0 || rows > strips::ROWS || y >= c.size.h || rows > c.size.h - y {
+        return 1;
+    }
+    let len = rows as usize * c.size.w as usize * 4;
+    let data = unsafe { std::slice::from_raw_parts(c.ptr, len) };
+    if c.strips.as_mut().is_some_and(|s| s.push(y, data)) {
+        0
+    } else {
+        1
+    }
+}
+
 unsafe extern "C" fn checkpoint(ctx: *mut c_void, preview: c_int) -> c_int {
     // SAFETY: the C shim is synchronous and never keeps a pointer after returning.
-    let c = unsafe { &*ctx.cast::<Context<'_>>() };
+    let c = unsafe { &mut *ctx.cast::<Context<'_>>() };
     if (c.cancelled)() {
         return 1;
     }
     if preview != 0 {
-        // The C decoder pauses after the first scan. Keep a small, independent
-        // preview, so the second pass can overwrite its own buffer immediately.
-        let pixels = unsafe { std::slice::from_raw_parts(c.ptr, (c.size.pixels() * 4) as usize) };
-        let tiny = c.size.fit(Size::new(900, 600));
-        if let Ok(bitmap) =
-            Bitmap::preview(pixels, c.size, tiny).and_then(|b| b.orient(c.orientation))
-        {
+        let preview = if let Some(strips) = &mut c.strips {
+            strips.preview()
+        } else {
+            // In direct mode C validated the full allocation and filled every row.
+            let pixels =
+                unsafe { std::slice::from_raw_parts(c.ptr, (c.size.pixels() * 4) as usize) };
+            Bitmap::preview(pixels, c.size, c.size.fit(Size::new(900, 600)))
+        };
+        if let Ok(bitmap) = preview.and_then(|b| b.orient(c.orientation)) {
             (c.show)(Frame {
                 bitmap,
                 src: c.source,
@@ -160,6 +185,11 @@ pub fn decode(
     } else {
         144 << 20
     };
+    // Even a single progressive component needs one 16-bit coefficient
+    // per source pixel. Reject over-budget warmups before allocating output.
+    if progressive && src.pixels() * 2 > max_coefficients {
+        return Err(Failure::TooBig);
+    }
     let job = Request {
         iw: src.w,
         ih: src.h,
@@ -175,13 +205,43 @@ pub fn decode(
     if cancelled() {
         return Err(Failure::Cancelled);
     }
-    let len = (r.size().pixels() * 4) as usize;
-    if len == 0
-        || r.size().pixels() > crate::pixels::MAX_COPY
-        || matches!(goal, Goal::Warm(_)) && len > 28 << 20
+    // Exact-size fit buffers avoid repeated interpolation on every repaint.
+    // Keep the original DCT grid for crops, native copy, rotated images and
+    // large reduction ratios that use GDI's halftone filter.
+    let sized = match goal {
+        Goal::Thumb(dst) => Some(r.size().fit(orientation.size(dst))),
+        Goal::Fit(_) | Goal::Warm(_)
+            if orientation == Orient::default() && area == full.bounds() =>
+        {
+            let (_, dst) = goal.desired(full)?;
+            // Near-identical sizes don't repay the extra strip bookkeeping.
+            (dst.pixels() * 8 <= r.size().pixels() * 7
+                && dst.w >= 256
+                && dst.w <= r.w
+                && dst.h <= r.h
+                && r.w <= 2 * dst.w
+                && r.h <= 2 * dst.h)
+                .then_some(dst)
+        }
+        _ => None,
+    }
+    .filter(|&size| size != r.size());
+    let retained = sized.unwrap_or(r.size()).pixels();
+    if retained == 0
+        || retained > crate::pixels::MAX_COPY
+        || matches!(goal, Goal::Warm(_)) && retained * 4 > crate::cache::NEIGHBOR_BYTES
     {
         return Err(Failure::TooBig);
     }
+    let strips = sized
+        .map(|dst| Strips::new(r.size(), dst, early, goal.is_thumb()))
+        .transpose()?;
+    let height = if strips.is_some() {
+        r.h.min(strips::ROWS)
+    } else {
+        r.h
+    };
+    let len = height as usize * r.w as usize * 4;
     // Hand spare capacity to libjpeg. Zero-filling a surface that the decoder
     // always overwrites costs both a memory pass and earlier page commitment.
     let mut pixels = Vec::<u8>::new();
@@ -191,6 +251,7 @@ pub fn decode(
         cancelled,
         show,
         ptr,
+        strips,
         size: r.size(),
         source: full,
         orientation,
@@ -205,6 +266,7 @@ pub fn decode(
             ptr,
             len,
             checkpoint,
+            if sized.is_some() { Some(receive) } else { None },
             (&mut state as *mut Context<'_>).cast(),
         )
     };
@@ -218,16 +280,14 @@ pub fn decode(
     if cancelled() {
         return Err(Failure::Cancelled);
     }
-    // SAFETY: status 0 requires exactly h successful scanlines of w BGRA pixels.
-    // The shim verifies the dimensions, components and byte count before writing.
-    unsafe { pixels.set_len(len) };
-    let mut image = Bitmap::from_raw(r.size(), pixels);
-    if let Goal::Thumb(dst) = goal {
-        let small = r.size().fit(orientation.size(dst));
-        if small != r.size() {
-            image = Bitmap::preview(&image.pixels, r.size(), small)?
-        }
-    }
+    let image = if let Some(strips) = state.strips {
+        strips.finish()?
+    } else {
+        // SAFETY: direct mode verified the destination length and completed
+        // exactly h scanlines of w BGRA pixels before reporting success.
+        unsafe { pixels.set_len(len) };
+        Bitmap::from_raw(r.size(), pixels)
+    };
     let bitmap = image.orient(orientation)?;
     Ok(Frame {
         bitmap,

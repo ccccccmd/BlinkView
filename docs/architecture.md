@@ -16,9 +16,9 @@ BlinkView 用一个 Windows 原生窗口打开本地图片。首图不等目录�
 
 ## Memory · 内存
 
-[Cache](../src/cache.rs) counts pixel bytes. Neighboring frames and the previous reading region share 28 MiB. Visible thumbnails have a separate 4 MiB allowance. The current frame, active tile, temporary decoder storage and graphics resources are outside these budgets. A large progressive JPEG can require a substantial coefficient buffer. See [measurements](performance.md).
+[Cache](../src/cache.rs) counts pixel bytes. Neighboring frames and the previous reading region share 16 MiB. Visible thumbnails have a separate 4 MiB allowance. The current frame, active tile, temporary decoder storage and graphics resources are outside these budgets. A large progressive JPEG can require a substantial coefficient buffer. See [measurements](performance.md).
 
-相邻帧和上一次阅读区域共用 28 MiB，缩略图另有 4 MiB。这个预算只覆盖可淘汰的像素缓存。当前帧、正在显示的局部区域、解码缓冲和图形资源另算。渐进式 JPEG 的系数缓冲会抬高峰值。
+相邻帧和上一次阅读区域共用 16 MiB，缩略图另有 4 MiB。这个预算只覆盖可淘汰的像素缓存。当前帧、正在显示的局部区域、解码缓冲和图形资源另算。渐进式 JPEG 的系数缓冲会抬高峰值。
 
 ## Interaction contract · 交互验收
 

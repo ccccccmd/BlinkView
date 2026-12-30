@@ -48,7 +48,8 @@ impl Goal {
         match self {
             Goal::Fit(dst) | Goal::Warm(dst) | Goal::Thumb(dst) => {
                 let out = src.fit(dst).limited(DISPLAY_PIXELS);
-                if matches!(self, Self::Warm(_)) && out.pixels() * 4 > 28 << 20 {
+                if matches!(self, Self::Warm(_)) && out.pixels() * 4 > crate::cache::NEIGHBOR_BYTES
+                {
                     return Err(Failure::TooBig);
                 }
                 Ok((src.bounds(), out))
@@ -224,7 +225,13 @@ impl Frame {
             .min(self.bitmap.size.h as f64 / self.area.h as f64)
     }
     pub fn covers(&self, r: Area, scale: f64) -> bool {
-        self.area.contains(r) && self.scale() + 0.002 >= scale.min(1.)
+        if !self.area.contains(r) {
+            return false;
+        }
+        let k = scale.min(1.);
+        let rounded = self.area.size().scaled(k);
+        self.scale() + 0.002 >= k
+            || (self.bitmap.size.w >= rounded.w && self.bitmap.size.h >= rounded.h)
     }
     pub fn cost(&self) -> usize {
         self.bitmap.pixels.capacity()

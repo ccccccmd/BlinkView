@@ -48,17 +48,19 @@ impl App {
         self.timer(HIDE, 2300)
     }
     pub fn animate_view(&mut self) {
-        if self.pending == Some(Kind::Tile) {
+        // Small wheel deltas often stay inside the requested overscan.
+        // Let the current decode finish instead of restarting on every event.
+        if self.pending == Some(Kind::Tile) && !self.detail_in_flight() {
             self.workers.invalidate();
             self.pending = None;
             self.stop(LOAD_HINT);
             self.load_hint = false;
             self.last_tile = None;
         }
-        if !self.reuse_detail() {
+        if !self.detail_in_flight() && !self.reuse_detail() {
             self.timer(REFINE, if self.reading { 48 } else { 90 });
         }
-        self.timer(TRIM, 12000);
+        self.timer(TRIM, CACHE_IDLE_MS);
         if self.reading {
             self.layout()
         }

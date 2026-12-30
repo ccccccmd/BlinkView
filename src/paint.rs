@@ -166,18 +166,34 @@ impl Canvas<'_> {
         };
         unsafe {
             if r.w == w && r.h == h {
+                // A native-size tile can extend well past the visible page.
+                // Submit only the visible top-down rows, keeping the full stride.
+                let mut header = info;
+                let (mut y, mut bottom) = (r.y, r.b());
+                if h >= 128 {
+                    let mut clip = RECT::default();
+                    GetClipBox(dc, &mut clip);
+                    y = y.max(clip.top);
+                    bottom = bottom.min(clip.bottom);
+                    if bottom <= y || clip.right <= r.x || clip.left >= r.r() {
+                        return;
+                    }
+                }
+                let height = bottom - y;
+                header.bmiHeader.biHeight = -height;
+                let offset = (y - r.y) as usize * w as usize * 4;
                 SetDIBitsToDevice(
                     dc,
                     r.x,
-                    r.y,
+                    y,
                     w as u32,
-                    h as u32,
+                    height as u32,
                     0,
                     0,
                     0,
-                    h as u32,
-                    b.pixels.as_ptr().cast(),
-                    &info,
+                    height as u32,
+                    b.pixels[offset..].as_ptr().cast(),
+                    &header,
                     DIB_RGB_COLORS,
                 );
             } else if !nearest && w <= r.w * 2 && h <= r.h * 2 && r.w >= 256 {

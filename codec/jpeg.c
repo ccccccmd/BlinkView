@@ -13,6 +13,7 @@
 #include <jpeglib.h>
 
 typedef int (*Check)(void *context, int preview);
+typedef int (*Strip)(void *context, uint32_t start, uint32_t count);
 struct Request {
     uint32_t iw, ih, eighths, x, y, w, h, progressive, preview;
     uint64_t max_coefficients;
@@ -22,6 +23,8 @@ struct Session {
     struct jpeg_error_mgr err;
     jmp_buf abort;
     Check check;
+    Strip strip;
+    uint32_t capacity;
     void *context;
     int error;
 };
@@ -46,10 +49,18 @@ static void visit(j_common_ptr c) {
 }
 static int rows(struct Session *s,uint8_t *dst,uint32_t w,uint32_t h) {
     struct jpeg_decompress_struct *d=&s->d;
+    uint32_t buffered=0;
     for (unsigned y=0;y<h;y++){
-        if ((y&63)==0 && s->check(s->context,0)) return 2;
-        JSAMPROW row=dst+(size_t)w*4*y;
+        if ((y&31)==0 && s->check(s->context,0)) return 2;
+        JSAMPROW row=dst+(size_t)w*4*buffered;
         if (jpeg_read_scanlines(d,&row,1)!=1) return 1;
+        buffered++;
+        /* No libjpeg call while Rust borrows the initialized rows. */
+        if (s->strip && (buffered==s->capacity || y+1==h)) {
+            int status=s->strip(s->context,y+1-buffered,buffered);
+            if (status) return status;
+            buffered=0;
+        }
     }
     return 0;
 }
@@ -112,9 +123,10 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
     return 0;
 }
 int bv_jpeg(const wchar_t *path,const struct Request *r,uint8_t *dst,
-            size_t len,Check check,void *ctx) {
+            size_t len,Check check,Strip strip,void *ctx) {
     if (!r->eighths || r->eighths>8 || !r->w || !r->h || r->w>65535 || r->h>65535 ||
-        len!=(size_t)r->w*r->h*4) return 1;
+        !len || len%(4u*r->w) || len>(size_t)r->w*r->h*4 ||
+        (!strip && len!=(size_t)r->w*r->h*4)) return 1;
     FILE *f=_wfopen(path,L"rb");
     if (!f) return 1;
     /* Amortize the codec's small source requests on regular files. */
@@ -124,6 +136,7 @@ int bv_jpeg(const wchar_t *path,const struct Request *r,uint8_t *dst,
     s.err.error_exit=failed;
     s.err.emit_message=quiet;
     s.check=check; s.context=ctx; s.error=1;
+    s.strip=strip; s.capacity=(uint32_t)(len/(4u*r->w));
     int status=unpack(&s,f,r,dst);
     jpeg_destroy_decompress(&s.d);
     fclose(f);

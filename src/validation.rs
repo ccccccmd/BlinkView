@@ -111,3 +111,22 @@ fn damaged_file_recovers() {
             .is_ok()
     );
 }
+
+#[test]
+fn compact_fit_matches_full_dct_render_and_saves_space() {
+    use crate::{geometry::Rect, raster};
+    let src = Size::new(6000, 4000);
+    let goal = Goal::Fit(Size::new(1440, 900));
+    let raw = open("lake-24MP-seq.jpg", Goal::Tile(src.bounds(), 0.25), 0);
+    let expected = Rect::new(0, 0, 1350, 900);
+    let mut rendered = Vec::new();
+    raster::bands(&raw.bitmap, expected, expected, |_, band| {
+        rendered.extend_from_slice(band.as_flattened())
+    });
+    for name in ["lake-24MP-seq.jpg", "lake-24MP.jpg"] {
+        let photo = open(name, goal, 0);
+        assert_eq!(photo.bitmap.size, Size::new(1350, 900));
+        assert!(photo.cost() < raw.cost());
+        assert!(photo.bitmap.pixels == rendered);
+    }
+}

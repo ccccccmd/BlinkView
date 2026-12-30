@@ -1,7 +1,17 @@
 //! Visible detail is independent of the fit image. One previous reader region
 //! can be reused, charged against the same budget as adjacent photos.
 use super::*;
+fn covers_move(request: Option<(crate::geometry::Area, u32)>, view: Option<View>) -> bool {
+    let (Some((area, zoom)), Some(v)) = (request, view) else {
+        return false;
+    };
+    zoom == (v.scale * 10000.) as u32 && area.contains(v.visible())
+}
+
 impl App {
+    pub(super) fn detail_in_flight(&self) -> bool {
+        self.pending == Some(Kind::Tile) && covers_move(self.last_tile, self.view)
+    }
     pub(super) fn remember(&mut self, frame: Option<Frame>) {
         self.previous_tile = frame.filter(|f| self.reading && f.cost() <= 12 << 20);
         let reserved = self.previous_tile.as_ref().map_or(0, Frame::cost);
@@ -42,7 +52,7 @@ impl App {
         if self.pending.is_some() || self.drag.is_some() {
             return;
         }
-        let (Some(v), Some(base)) = (&self.view, &self.displayed) else {
+        let (Some(v), Some(base)) = (self.view, &self.displayed) else {
             return;
         };
         if base.partial {
@@ -72,6 +82,9 @@ impl App {
         if self.last_tile == Some(key) {
             return;
         }
+        // A cache miss will replace the previous tile. Release it before the
+        // decoder allocates a third region, keeping the current tile on screen.
+        self.remember(None);
         self.last_tile = Some(key);
         self.pending = Some(Kind::Tile);
         self.timer(LOAD_HINT, 180);
@@ -81,5 +94,22 @@ impl App {
             Kind::Tile,
             Goal::Tile(area, v.scale),
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn small_scroll_preserves_the_request_but_a_jump_or_zoom_does_not() {
+        let mut view = View::new(Rect::new(0, 0, 1000, 800), Size::new(1000, 16000), true);
+        let job = Some((view.visible().surround(300, view.src), 10000));
+        view.pan(0., -110.);
+        assert!(covers_move(job, Some(view)));
+        view.pan(0., -410.);
+        assert!(!covers_move(job, Some(view)));
+        view.jump(0.);
+        view.scale = 1.1;
+        assert!(!covers_move(job, Some(view)));
     }
 }

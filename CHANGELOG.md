@@ -1,5 +1,12 @@
 # Changelog · 更新记录
 
+## 1.0.5
+
+- When a scaled JPEG is still much larger than the window, BlinkView can now resize it in strips. Full-resolution copy and detail views keep their original pixels.
+- Scrolling reuses pending image regions. Neighbor and thumbnail caches share a combined limit of 20 MiB, down from 32 MiB. Idle windows release them after six seconds.
+
+较大的 JPEG 可分段缩放到窗口大小，原尺寸复制和局部放大保留原图细节。滚动长图时复用正在解码的区域。相邻图片和缩略图的缓存上限合计从 32 MiB 降到 20 MiB，闲置六秒后释放。
+
 ## 1.0.4
 
 - GDI can display the first photo before drawing the toolbar. Starting on JPEG or WebP no longer loads COM for other formats.

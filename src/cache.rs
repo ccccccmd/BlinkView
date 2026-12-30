@@ -5,6 +5,10 @@ use std::{
     path::{Path, PathBuf},
 };
 // Count bytes, not pictures. The current frame and active tile are owned by the UI separately.
+pub const NEIGHBOR_MIB: usize = 16;
+pub const THUMB_MIB: usize = 4;
+pub const NEIGHBOR_BYTES: u64 = (NEIGHBOR_MIB as u64) << 20;
+
 pub struct Cache {
     entries: VecDeque<(PathBuf, Frame)>,
     limit: usize,

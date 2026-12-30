@@ -52,7 +52,7 @@ def stress(exe, folder, count, steps):
                 index = 2+i
                 v.key(39)
                 event = v.wait('image', index=index)
-                assert event.cache <= 32*MIB, event
+                assert event.cache <= 20*MIB, event
                 if i % 37 == 0:
                     dib.paint(v)
                     if index <= 100:
@@ -75,7 +75,7 @@ def stress(exe, folder, count, steps):
             print('GDI/USER objects', before, after)
             assert after[0] <= before[0]+8 and after[1] <= before[1]+8
         peak = max(e.cache for e in v.events)
-        assert peak <= 32*MIB
+        assert peak <= 20*MIB
         current = v.wait('idle',timeout=6)
         trim = v.wait('trim',timeout=16)
         assert trim.cache == 0
