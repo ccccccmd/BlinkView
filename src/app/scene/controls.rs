@@ -108,7 +108,7 @@ impl App {
             };
             let wide = r.w > dp(60);
             let label = Rect::new(r.x, r.y, r.w - if wide { dp(13) } else { 0 }, r.h);
-            c.words(label, &val, TEXT, 13, true, true);
+            c.caption(label, &val, TEXT, 13, true, true);
             if wide {
                 c.icon(
                     Rect::new(r.r() - dp(17), r.y, dp(12), r.h),
@@ -187,7 +187,7 @@ impl App {
             .min(p.w - dp(24));
             let r = Rect::new(p.center().0 - w / 2, p.y + dp(18), w, dp(36));
             c.round(r, dp(8), 0x272e38);
-            c.words(r.inset(dp(5)), &s, TEXT, 13, false, true);
+            c.caption(r.inset(dp(5)), &s, TEXT, 13, false, true);
         } else if self.tooltip
             && let Some(button) = self.hovered
         {

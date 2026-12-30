@@ -91,6 +91,7 @@ pub struct Layout {
     pub first: usize,
     pub slots: usize,
     pub reader: bool,
+    pub end: bool,
     pub counter: Rect,
     pub name: Rect,
     pub empty: Rect,
@@ -137,6 +138,7 @@ impl Layout {
         let mut l = Self {
             win: Rect::new(0, 0, w, h),
             reader,
+            end,
             ..Default::default()
         };
         let header = if full { 0 } else { Self::header(dpi) };

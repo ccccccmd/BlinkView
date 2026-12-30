@@ -1,7 +1,9 @@
 //! Clipped, separable BGRA interpolation for GDI. Working memory scales with the
 //! visible width. A 32x zoom of a long screenshot never allocates a giant bitmap.
+mod horizontal;
 mod reduce;
 use crate::{geometry::Rect, pixels::Bitmap};
+use horizontal::horizontal;
 pub(crate) use reduce::Reducer;
 
 #[derive(Clone, Copy)]
@@ -34,17 +36,6 @@ fn mix(a: u32, b: u32, t: u32) -> u32 {
 }
 
 type Pixel = [u8; 4];
-
-fn horizontal(out: &mut [Pixel], row: &[Pixel], taps: &[Tap]) {
-    for (v, x) in out.iter_mut().zip(taps) {
-        *v = mix(
-            u32::from_le_bytes(row[x.left as usize]),
-            u32::from_le_bytes(row[x.right as usize]),
-            x.t,
-        )
-        .to_le_bytes();
-    }
-}
 
 // Contiguous bytes let LLVM vectorize the vertical pass. The largest sum,
 // 255 * 256 + 128, fits in u16. No alignment or CPU feature assumptions.

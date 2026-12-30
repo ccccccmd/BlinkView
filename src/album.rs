@@ -52,6 +52,17 @@ fn natural(a: &[u8], b: &[u8]) -> Cmp {
         .then_with(|| a.len().cmp(&b.len()))
         .then_with(|| a.cmp(b))
 }
+// Directory entries already carry bare names. Sorting these directly avoids
+// splitting a full path on every comparison in a large folder.
+pub fn sort_names(items: &mut [PathBuf]) {
+    items.sort_unstable_by(|a, b| {
+        natural(
+            a.as_os_str().as_encoded_bytes(),
+            b.as_os_str().as_encoded_bytes(),
+        )
+    })
+}
+
 pub fn sort(items: &mut [PathBuf]) {
     items.sort_unstable_by(|a, b| {
         natural(
@@ -76,7 +87,10 @@ mod tests {
             "a100000000000000000001.jpg",
         ]
         .map(PathBuf::from);
+        let mut plain = names.clone();
+        sort_names(&mut plain);
         sort(&mut names);
+        assert_eq!(plain, names);
         assert_eq!(
             names,
             [

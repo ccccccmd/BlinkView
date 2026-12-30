@@ -1,6 +1,6 @@
 //! Latest-request scheduling. No decoding, directory enumeration or sorting on the UI thread.
 use crate::{
-    album::{sort, supported},
+    album::{sort, sort_names, supported},
     codec::Decoder,
     pixels::{Failure, Frame, Goal, Result},
 };
@@ -262,14 +262,25 @@ impl Workers {
                         if supported(Path::new(&name))
                             && file.file_type().is_ok_and(|t| !t.is_dir())
                         {
-                            items.push(file.path())
+                            items.push(PathBuf::from(name))
                         }
                     }
+                    if !current() {
+                        return;
+                    }
+                    sort_names(&mut items);
+                    for item in &mut items {
+                        if !current() {
+                            return;
+                        }
+                        *item = folder.join(&*item);
+                    }
+                } else if !from_directory {
+                    sort(&mut items);
                 }
                 if !current() {
                     return;
                 }
-                sort(&mut items);
                 let start = items
                     .iter()
                     .position(|p| p == &path)

@@ -13,7 +13,7 @@ from window import Window, qpc, run_benchmark
 MIB = 1 << 20
 
 
-def trial(exe, path, renderer, surface, settle, trace_only=False):
+def trial(exe, path, renderer, surface, settle, trace_only=False, wait_controls=False):
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     with Window(exe, path, renderer=renderer) as v:
         first = v.wait('image', 'preview', 'error')
@@ -27,6 +27,8 @@ def trial(exe, path, renderer, surface, settle, trace_only=False):
         last = first if first.stage == 'image' else v.wait('image')
         ready = next(e for e in v.events if e.stage.endswith('_ready'))
         end = v.wait('settled') if settle else last
+        if wait_controls and not any(e.stage == 'controls' for e in v.events):
+            end = v.wait('controls')
         controls = next((e.since(v.start) for e in v.events if e.stage == 'controls'), None)
         assert v.title.startswith(path.name)
         return dict(sample=path.name, sha256=digest, width=shape[0], height=shape[1],
@@ -63,6 +65,8 @@ def main():
     parser.add_argument('--trace-only', action='store_true', help='avoid a synchronous print during progressive decoding')
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('samples', nargs='+', type=Path)
+    parser.add_argument('--controls', action='store_true',
+                        help='wait for the first controls paint (requires v1.0.4 or later)')
     args = parser.parse_args()
     exes = dict(item.split('=', 1) for item in args.exe)
     renderers = args.renderer.split(',')
@@ -77,7 +81,8 @@ def main():
         for run in range(args.runs+1):
             rng.shuffle(cases)
             for version, p, renderer in cases:
-                row = trial(exes[version], p, renderer, surface, args.settle and run > 0, args.trace_only)
+                row = trial(exes[version], p, renderer, surface, args.settle and run > 0,
+                            args.trace_only, args.controls)
                 if not run:
                     continue
                 row.update(label=version, run=run, settled=int(args.settle),

@@ -142,7 +142,14 @@ impl Decoder {
             } else {
                 GUID_WICPixelFormat32bppPBGRA
             };
-            if source.GetPixelFormat()? != format {
+            let input_format = source.GetPixelFormat()?;
+            // These WIC formats have no alpha channel. Conversion to PBGRA
+            // already supplies opaque alpha, so no checkerboard scan is needed.
+            let opaque = input_format == GUID_WICPixelFormat24bppBGR
+                || input_format == GUID_WICPixelFormat24bppRGB
+                || input_format == GUID_WICPixelFormat32bppBGR
+                || input_format == GUID_WICPixelFormat8bppGray;
+            if input_format != format {
                 let converter = factory.CreateFormatConverter()?;
                 converter.Initialize(
                     &source,
@@ -164,7 +171,7 @@ impl Decoder {
             if cancelled() {
                 return Err(Failure::Cancelled);
             }
-            if !goal.is_copy() {
+            if !goal.is_copy() && !opaque {
                 bmp.background(bounds)
             }
             Ok(Frame {

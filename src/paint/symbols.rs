@@ -1,7 +1,7 @@
 //! Raster masks for the bundled vector artwork, tinted at the current DPI.
 use super::Color;
 use crate::{geometry::Size, pixels::Bitmap};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 #[derive(Clone, Copy)]
 #[repr(usize)]
 #[expect(
@@ -42,7 +42,7 @@ const SYMBOLS: &[u8; 62208] = include_bytes!("../../assets/symbols.bin");
 const BRAND: &[u8; 16384] = include_bytes!("../../assets/logo.rgba");
 #[derive(Default)]
 pub struct Symbols {
-    saved: HashMap<(usize, i32, Color, Color), Bitmap>,
+    saved: BTreeMap<(usize, i32, Color, Color), Bitmap>,
 }
 impl Symbols {
     pub(super) fn mask(&mut self, icon: Icon, n: i32, fg: Color, bg: Color) -> &Bitmap {

@@ -91,6 +91,7 @@ pub struct App {
     selection: Option<Vec<PathBuf>>,
     queued: i32,
     wanted_turns: u8,
+    last_motion: Option<std::time::Instant>,
     last_tile: Option<(crate::geometry::Area, u32)>,
     metrics: Metrics,
     mark: Option<&'static str>,
@@ -165,6 +166,7 @@ impl App {
             failed_gpu: false,
             changed: false,
             opening: false,
+            last_motion: None,
             last_tile: None,
         };
         state.layout();
@@ -211,6 +213,11 @@ impl App {
         unsafe {
             InvalidateRect(self.hwnd, null(), 0);
         }
+    }
+    // A pan or zoom leaves the title bar and the filmstrip unchanged.
+    fn redraw_view(&self) {
+        self.redraw_part(self.layout.port);
+        self.redraw_part(self.layout.panel);
     }
     pub fn redraw_part(&self, r: Rect) {
         if r.w <= 0 || r.h <= 0 {

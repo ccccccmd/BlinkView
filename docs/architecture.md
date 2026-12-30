@@ -14,6 +14,14 @@ BlinkView 用一个 Windows 原生窗口打开本地图片。首图不等目录�
 
 窗口线程持有选图、缩放和布局状态。工作线程解码后把任务编号和结果交回窗口。迟到的结果不能覆盖较新的选择。第一张图提交绘制后再整理相邻文件。JPEG、WebP 分别使用 libjpeg-turbo 和 libwebp，其他兼容格式交给系统。默认使用 GDI，也可以切换到 Direct2D。
 
+[Wheel input](../src/app/input.rs) requests missing detail on the first step. When requests arrive less than 80 ms apart, defer the next decode by 36 ms for zoom or 24 ms for reading. Keep a pending tile when it already covers the viewport. Releasing the drag or losing capture requests the final region. Skip invalidation if a pan stops at an edge.
+
+滚轮首次需要补细节时立即解码，间隔小于 80 ms 的连续请求会合并，缩放等待 36 ms，阅读等待 24 ms。已有请求覆盖当前视口时继续使用它。松开鼠标或失去捕获后立即请求最终区域，拖到边界后位置不变就不重绘。
+
+[Horizontal scaling](../src/raster/horizontal.rs) uses SSE2 on x64 without an extra row buffer. The scalar tail and the four-pixel path use the same weights and rounding. Only known opaque WIC formats skip checkerboard compositing.
+
+x64 下横向缩放用 SSE2 一次计算四个像素，尾部逐像素处理，两条路径使用相同的权重和取整方式，不增加行缓冲。只有确认不带透明度的 WIC 格式才跳过棋盘背景合成。
+
 ## Memory · 内存
 
 [Cache](../src/cache.rs) counts pixel bytes. Neighboring frames and the previous reading region share 16 MiB. Visible thumbnails have a separate 4 MiB allowance. The current frame, active tile, temporary decoder storage and graphics resources are outside these budgets. A large progressive JPEG can require a substantial coefficient buffer. See [measurements](performance.md).

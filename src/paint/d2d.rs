@@ -16,7 +16,7 @@ use crate::{
     geometry::{Rect, Size},
     pixels::Bitmap,
 };
-use std::collections::HashMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 use windows_sys::Win32::Foundation::HWND;
 pub(super) fn rgba(c: Color) -> D2D1_COLOR_F {
     D2D1_COLOR_F {
@@ -51,8 +51,8 @@ pub struct Gpu {
     pub(super) target: ID2D1HwndRenderTarget,
     pub(super) brush: ID2D1SolidColorBrush,
     text: IDWriteFactory,
-    fonts: HashMap<(i32, bool, bool), IDWriteTextFormat>,
-    images: HashMap<u64, (ID2D1Bitmap, u64)>,
+    fonts: BTreeMap<(i32, bool, bool), IDWriteTextFormat>,
+    images: BTreeMap<u64, (ID2D1Bitmap, u64)>,
     epoch: u64,
     size: Size,
     pub failed: bool,
@@ -81,8 +81,8 @@ impl Gpu {
                 target,
                 brush,
                 text,
-                fonts: HashMap::new(),
-                images: HashMap::new(),
+                fonts: BTreeMap::new(),
+                images: BTreeMap::new(),
                 epoch: 0,
                 size,
                 failed: false,
@@ -110,8 +110,8 @@ impl Gpu {
     pub(super) fn blit(&mut self, rect: Rect, b: &Bitmap, nearest: bool) -> WinResult<()> {
         unsafe {
             let (bmp, stamp) = match self.images.entry(b.id) {
-                std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-                std::collections::hash_map::Entry::Vacant(e) => {
+                Entry::Occupied(e) => e.into_mut(),
+                Entry::Vacant(e) => {
                     let limit = self.target.GetMaximumBitmapSize();
                     if b.size.w > limit || b.size.h > limit {
                         return Err(windows::core::Error::from_hresult(windows::core::HRESULT(
@@ -154,8 +154,8 @@ impl Gpu {
     ) -> WinResult<()> {
         unsafe {
             let font = match self.fonts.entry((height, bold, center)) {
-                std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-                std::collections::hash_map::Entry::Vacant(e) => {
+                Entry::Occupied(e) => e.into_mut(),
+                Entry::Vacant(e) => {
                     let weight = if bold {
                         DWRITE_FONT_WEIGHT_SEMI_BOLD
                     } else {

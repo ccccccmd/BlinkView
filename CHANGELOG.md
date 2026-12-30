@@ -1,5 +1,13 @@
 # Changelog · 更新记录
 
+## 1.1.1
+
+- The window starts with the file name in place. GDI draws short captions directly and lets Windows lay out long or complex text.
+- A single wheel step requests sharp detail immediately. Rapid steps share work, and releasing a drag requests the final view.
+- On x64, horizontal scaling blends four pixels at a time with the same rounding as before. Large folders are sorted by file name before BlinkView builds the full paths.
+
+窗口创建时就显示文件名。短标题直接绘制，长文件名和复杂文字仍由 Windows 排版。单次滚轮缩放或滚动长图时立即请求清晰细节，连续滚动时合并请求，松开拖动后立即补齐当前区域。x64 版横向缩放每次计算四个像素，保留原有取整规则。大目录先按文件名自然排序，再拼接完整路径。
+
 ## 1.1.0
 
 - Press S or choose Settings from the right-click menu to save your language, mouse wheel, toolbar and pixel rendering defaults.

@@ -211,7 +211,7 @@ impl App {
             self.filename(self.current)
         };
         let n = self.layout.name;
-        c.words(n, &name, TEXT, 13, false, false);
+        c.caption(n, &name, TEXT, 13, false, false);
         if self.layout.counter.w > 0 && !self.scanning {
             let estimated = name
                 .chars()
@@ -220,7 +220,7 @@ impl App {
             let left = n.x + dp(estimated + 18).min(n.w + dp(4));
             c.fill(Rect::new(left, dp(16), 1, head.h - dp(32)), HAIR);
             let status = format!("{:02}   /   {:02}", self.current + 1, self.files.len());
-            c.words(
+            c.caption(
                 Rect::new(left + dp(15), 0, dp(115), head.h),
                 &status,
                 MUTED,

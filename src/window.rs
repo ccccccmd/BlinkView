@@ -101,8 +101,10 @@ fn hit_test(hwnd: HWND, lp: LPARAM) -> isize {
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
-            WM_NCCALCSIZE if wp != 0 => {
-                if !FULL.get() && IsZoomed(hwnd) != 0 {
+            // Use the whole window as the client from the initial RECT request.
+            // A later frame-change round trip is unnecessary.
+            WM_NCCALCSIZE => {
+                if wp != 0 && !FULL.get() && IsZoomed(hwnd) != 0 {
                     let p = &mut *(lp as *mut NCCALCSIZE_PARAMS);
                     let mut mon = MONITORINFO {
                         cbSize: size_of::<MONITORINFO>() as u32,
@@ -218,7 +220,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
                 app(|s| {
                     s.release_settings_press();
                     s.pressed = None;
-                    s.drag = None;
+                    s.finish_drag();
                 });
                 return 0;
             }
@@ -316,6 +318,7 @@ pub fn run(files: Vec<PathBuf>, start: i64, language: Option<crate::preferences:
         } else {
             work.top + (work.bottom - work.top - height) / 2
         };
+        let title = files.first().map(|p| shell::image_title(p));
         let hwnd = CreateWindowExW(
             if test {
                 WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_ACCEPTFILES
@@ -323,7 +326,7 @@ pub fn run(files: Vec<PathBuf>, start: i64, language: Option<crate::preferences:
                 WS_EX_ACCEPTFILES
             },
             class,
-            w!("BlinkView"),
+            title.as_ref().map_or(w!("BlinkView"), |s| s.as_ptr()),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             left,
             top,
@@ -339,15 +342,6 @@ pub fn run(files: Vec<PathBuf>, start: i64, language: Option<crate::preferences:
         }
         let dark = 1i32;
         DwmSetWindowAttribute(hwnd, 20, (&dark as *const i32).cast(), 4);
-        SetWindowPos(
-            hwnd,
-            null_mut(),
-            0,
-            0,
-            0,
-            0,
-            SWP_FRAMECHANGED | SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
-        );
         let mut state = App::new(
             hwnd,
             client(hwnd),

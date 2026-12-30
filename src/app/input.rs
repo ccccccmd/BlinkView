@@ -1,5 +1,22 @@
 use super::*;
 use crate::language::tr;
+use std::time::{Duration, Instant};
+
+#[derive(PartialEq, Eq)]
+enum Motion {
+    Continuous,
+    Jump,
+    Reflow,
+}
+
+fn refine_now(previous: &mut Option<Instant>, now: Instant) -> bool {
+    // Lead with an immediate request. Coalesce further inputs in the same
+    // gesture so a long sequence of wheel messages cannot starve the worker.
+    previous
+        .replace(now)
+        .is_none_or(|last| now.duration_since(last) >= Duration::from_millis(80))
+}
+
 impl App {
     pub fn on_timer(&mut self, which: usize) {
         self.stop(which);
@@ -30,6 +47,10 @@ impl App {
                 self.redraw()
             }
             LOAD_HINT => {
+                if self.scanning && self.queued != 0 {
+                    self.hint(tr("正在读取同目录图片", "Reading folder…"));
+                    return;
+                }
                 if matches!(self.pending, Some(Kind::Open | Kind::Tile)) {
                     self.load_hint = true;
                     self.redraw()
@@ -51,7 +72,7 @@ impl App {
             self.timer(HIDE, 2300)
         }
     }
-    pub fn animate_view(&mut self) {
+    fn animate_view(&mut self, motion: Motion) {
         // Small wheel deltas often stay inside the requested overscan.
         // Let the current decode finish instead of restarting on every event.
         let in_flight = self.detail_in_flight();
@@ -62,19 +83,28 @@ impl App {
             self.load_hint = false;
             self.last_tile = None;
         }
-        if !in_flight && !self.reuse_detail() {
-            self.timer(REFINE, if self.reading { 48 } else { 90 });
-        }
-        self.timer(TRIM, CACHE_IDLE_MS);
-        if self.reading {
+        if self.reading && self.layout.end != self.view.is_some_and(|v| v.progress() > 0.98) {
             self.layout()
         }
-        self.redraw()
+        if !in_flight && !self.reuse_detail() && self.drag.is_none() {
+            if motion != Motion::Continuous || refine_now(&mut self.last_motion, Instant::now()) {
+                self.stop(REFINE);
+                self.refine();
+            } else {
+                self.timer(REFINE, if self.reading { 24 } else { 36 });
+            }
+        }
+        self.timer(TRIM, CACHE_IDLE_MS);
+        if motion == Motion::Reflow {
+            self.redraw()
+        } else {
+            self.redraw_view()
+        }
     }
     pub fn zoom(&mut self, factor: f64, anchor: (i32, i32)) {
         if let Some(v) = &mut self.view {
             v.zoom(factor, anchor);
-            self.animate_view()
+            self.animate_view(Motion::Continuous)
         }
     }
     pub fn set_zoom(&mut self, scale: f64) {
@@ -96,13 +126,15 @@ impl App {
             v.place(mode)
         }
         self.last_tile = None;
-        self.animate_view();
-        self.refine();
+        self.animate_view(Motion::Reflow);
     }
     pub fn scroll_by(&mut self, delta: f64) {
         if let Some(v) = &mut self.view {
+            let y = v.y;
             v.pan(0., delta);
-            self.animate_view()
+            if v.y != y {
+                self.animate_view(Motion::Continuous)
+            }
         }
     }
     pub fn wheel(&mut self, x: i32, y: i32, delta: i32, ctrl: bool) {
@@ -201,8 +233,7 @@ impl App {
                 if self.reading {
                     self.navigation = !self.navigation;
                     self.layout();
-                    self.animate_view();
-                    self.refine();
+                    self.animate_view(Motion::Reflow);
                 } else if self.displayed.is_some() {
                     self.info = !self.info;
                     self.layout();
@@ -253,8 +284,7 @@ impl App {
                 if self.reading {
                     if let Some(v) = &mut self.view {
                         v.jump(if action == Top { 0. } else { 1. });
-                        self.animate_view();
-                        self.refine()
+                        self.animate_view(Motion::Jump)
                     }
                 } else if !self.files.is_empty() {
                     self.pick(if action == Top {
@@ -332,7 +362,7 @@ impl App {
             v.x = v.port.center().0 as f64 - nx * v.src.w as f64 * v.scale;
             v.y = v.port.center().1 as f64 - ny * v.src.h as f64 * v.scale;
             v.pan(0., 0.);
-            self.animate_view();
+            self.animate_view(Motion::Continuous);
         }
     }
     pub fn mouse_down(&mut self, x: i32, y: i32) {
@@ -363,15 +393,19 @@ impl App {
             self.seek_map(x, y)
         }
     }
+    pub fn finish_drag(&mut self) {
+        if self.drag.take().is_some() {
+            self.stop(REFINE);
+            self.refine();
+        }
+    }
     pub fn mouse_up(&mut self, x: i32, y: i32) {
         if self.settings.is_some() {
             self.settings_click(x, y, false);
             return;
         }
         let pressed = self.pressed.take();
-        if self.drag.take().is_some() {
-            self.timer(REFINE, 10)
-        }
+        self.finish_drag();
         if let Some(b) = pressed {
             self.redraw_part(b.rect);
             if b.rect.has(x, y) {
@@ -391,8 +425,11 @@ impl App {
                 Drag::Pan(px, py) => {
                     self.drag = Some(Drag::Pan(x, y));
                     if let Some(v) = &mut self.view {
+                        let old = (v.x, v.y);
                         v.pan((x - px) as f64, (y - py) as f64);
-                        self.animate_view()
+                        if old != (v.x, v.y) {
+                            self.animate_view(Motion::Continuous)
+                        }
                     }
                 }
             }
@@ -455,5 +492,23 @@ impl App {
             }
         }
         IDC_ARROW
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_first_move_is_immediate_and_a_burst_only_refines_again_after_a_pause() {
+        let t = Instant::now();
+        let mut previous = None;
+        assert!(refine_now(&mut previous, t));
+        for i in 1..=30 {
+            assert!(!refine_now(
+                &mut previous,
+                t + Duration::from_millis(10 * i)
+            ));
+        }
+        assert!(refine_now(&mut previous, t + Duration::from_millis(400)));
     }
 }

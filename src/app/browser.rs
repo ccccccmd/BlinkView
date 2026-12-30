@@ -111,8 +111,13 @@ impl App {
             return;
         }
         if self.scanning {
+            let first = self.queued == 0;
             self.queued = self.queued.saturating_add(delta);
-            self.hint(tr("正在读取同目录图片", "Reading folder…"));
+            // Most directory results arrive within a paint. Avoid showing
+            // and erasing a message when the user presses Next immediately.
+            if first && self.pending.is_none() {
+                self.timer(LOAD_HINT, 180);
+            }
             return;
         }
         let next =
@@ -177,6 +182,7 @@ impl App {
         self.pending = if partial { Some(Kind::Open) } else { None };
         if !upgrade || self.fault.is_some() {
             self.view = None;
+            self.last_motion = None;
             self.tile = None;
             self.remember(None);
             self.drag = None
@@ -189,10 +195,10 @@ impl App {
         {
             self.view = Some(View::new(self.layout.port, f.src, self.reading))
         }
-        if !upgrade {
-            let title = format!("{}  —  BlinkView", self.filename(self.current));
+        if !upgrade && !self.opening {
+            let title = crate::shell::image_title(&self.files[self.current]);
             unsafe {
-                SetWindowTextW(self.hwnd, crate::shell::wide(&title).as_ptr());
+                SetWindowTextW(self.hwnd, title.as_ptr());
             }
         }
         self.mark = Some(if err.is_some() {
@@ -267,7 +273,11 @@ impl App {
                             {
                                 self.use_detail(frame);
                                 self.mark = Some("detail");
-                                self.redraw()
+                                if self.film {
+                                    self.redraw()
+                                } else {
+                                    self.redraw_view()
+                                }
                             }
                         } else {
                             self.hint(tr(

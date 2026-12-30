@@ -2,6 +2,7 @@
 //! a graphics device. Direct2D is available from the viewer's hardware option.
 
 mod d2d;
+mod labels;
 mod symbols;
 use crate::{geometry::Rect, pixels::Bitmap};
 pub use d2d::Gpu;
@@ -84,49 +85,6 @@ impl Canvas<'_> {
         self.fill(Rect::new(r.x, r.b() - px, r.w, px), c);
         self.fill(Rect::new(r.x, r.y, px, r.h), c);
         self.fill(Rect::new(r.r() - px, r.y, px, r.h), c)
-    }
-    pub fn words(&mut self, r: Rect, text: &str, color: Color, dip: i32, bold: bool, center: bool) {
-        if r.w <= 0 || r.h <= 0 || !r.overlaps(self.dirty) {
-            return;
-        }
-        let size = self.px(dip);
-        let s: Vec<u16> = text.encode_utf16().collect();
-        unsafe {
-            if let Some(gpu) = &mut self.gpu {
-                if gpu.words(r, &s, color, size, bold, center).is_err() {
-                    gpu.failed = true
-                }
-            } else {
-                let font = CreateFontW(
-                    -size,
-                    0,
-                    0,
-                    0,
-                    if bold { 600 } else { 400 },
-                    0,
-                    0,
-                    0,
-                    DEFAULT_CHARSET as u32,
-                    0,
-                    0,
-                    CLEARTYPE_QUALITY as u32,
-                    DEFAULT_PITCH as u32,
-                    windows_sys::w!("Segoe UI"),
-                );
-                let old = SelectObject(self.dc, font);
-                SetTextColor(self.dc, bgr(color));
-                SetBkMode(self.dc, TRANSPARENT as i32);
-                let mut rc = raw(r);
-                let flags = DT_SINGLELINE
-                    | DT_NOPREFIX
-                    | DT_VCENTER
-                    | DT_END_ELLIPSIS
-                    | if center { DT_CENTER } else { DT_LEFT };
-                DrawTextW(self.dc, s.as_ptr(), s.len() as i32, &mut rc, flags);
-                SelectObject(self.dc, old);
-                DeleteObject(font);
-            }
-        }
     }
     pub fn icon(&mut self, r: Rect, kind: Icon, dp: i32, fg: Color, bg: Color) {
         if !r.overlaps(self.dirty) {

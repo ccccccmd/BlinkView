@@ -14,6 +14,15 @@ use windows_sys::Win32::{
     UI::{Controls::Dialogs::*, Shell::*, WindowsAndMessaging::*},
 };
 
+pub fn image_title(path: &std::path::Path) -> Vec<u16> {
+    use std::os::windows::ffi::OsStrExt;
+    path.file_name()
+        .unwrap_or_default()
+        .encode_wide()
+        .chain("  —  BlinkView".encode_utf16())
+        .chain(Some(0))
+        .collect()
+}
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }

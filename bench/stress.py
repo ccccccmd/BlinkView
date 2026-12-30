@@ -20,7 +20,7 @@ def resources(v):
     return gdi, user
 
 
-def stress(exe, folder, count, steps):
+def make_album(folder, count):
     shape = sample(100)
     for i in range(1, 101):
         (folder/f'图 {i}.png').write_bytes(sample(i))
@@ -32,7 +32,10 @@ def stress(exe, folder, count, steps):
         except OSError:
             name.write_bytes(shape)
     print(f'generated {count} files in an isolated folder', flush=True)
-    with Window(exe, first) as v:
+
+
+def stress(exe, folder, count, steps):
+    with Window(exe, folder/'图 1.png') as v:
         image = v.wait('image')
         scan = v.wait('directory', timeout=20)
         assert scan.tick >= image.tick and scan.index == 1
@@ -90,9 +93,19 @@ def stress(exe, folder, count, steps):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('exe')
+    parser.add_argument('--baseline', help='optional comparison executable with the same cache limit')
+    parser.add_argument('--runs', type=int, default=1)
     parser.add_argument('--count', type=int, default=10000)
     parser.add_argument('--steps', type=int, default=500)
     args = parser.parse_args()
-    assert args.count > max(100, args.steps)
+    assert args.count > max(100, args.steps) and args.runs > 0 and args.steps > 0
     with tempfile.TemporaryDirectory(prefix='BlinkView-Stress-') as d:
-        stress(args.exe, Path(d), args.count, args.steps)
+        make_album(Path(d), args.count)
+        cases = [('candidate', args.exe)]
+        if args.baseline:
+            cases.insert(0, ('baseline', args.baseline))
+        for n in range(args.runs):
+            for label, exe in cases:
+                print(f'{label} run {n+1}', flush=True)
+                stress(exe, Path(d), args.count, args.steps)
+            cases.reverse()
