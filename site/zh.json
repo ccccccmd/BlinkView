@@ -75,6 +75,8 @@
   "hash": "查看校验值",
   "language_q": "如何切换中英文？",
   "language_a": "BlinkView 默认跟随 Windows 显示语言。按 Ctrl + L 可在简体中文和英文之间切换，当前会话有效。",
+  "disclaimer_q": "AI 开发与免责声明",
+  "disclaimer_a": "BlinkView 由 AI 主导开发，按现状提供，不作任何明示或默示的担保。请妥善备份重要图片。除适用法律另有规定或另有书面约定外，作者和贡献者不对因使用或无法使用 BlinkView 造成的损失承担责任，包括文件损坏、数据丢失和工作中断。",
   "credits_q": "页面上的图片来自哪里？",
   "credits": "示例风景图由 AI 生成。软件截图来自 Windows 上的 BlinkView。胶片条包含 Unsplash 照片，冰岛西峡湾照片由 Barry Marsh 拍摄。",
   "project": "项目资料",

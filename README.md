@@ -21,6 +21,12 @@ BlinkView opens the photo you picked before it reads the rest of the folder. You
 - For the portable edition, extract the ZIP and run `BlinkView.exe`. This edition does not register file associations.
 - The binaries are unsigned. Check the SHA-256 values supplied with the release before running them.
 
+## Disclaimer
+
+BlinkView was developed primarily by AI. It is provided “as is” without warranties of any kind, express or implied. Keep backups of important photos.
+
+Unless applicable law requires otherwise or the parties agree otherwise in writing, the authors and contributors are not liable for losses arising from the use of BlinkView or the inability to use it, including file corruption, data loss and work interruptions.
+
 ## View a folder or a selection
 
 Drop a photo into the window or onto `BlinkView.exe`. Open a single file to browse its folder. Drop several files to browse just that selection. The viewer starts with the first file you picked, sorts numbers in filenames naturally and stops at either end. It skips subfolders.

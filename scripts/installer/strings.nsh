@@ -67,6 +67,12 @@ LangString BV_Desktop 2052 "创建桌面快捷方式(&D)"
 LangString BV_Defaults 1033 "Your default viewer will stay the same. You can change it later in Windows Settings."
 LangString BV_Defaults 2052 "保留当前默认看图器。安装后可在 Windows 设置中自行选择默认应用。"
 
+LangString BV_DisclaimerLink 1033 "Developed primarily by AI · Read the disclaimer"
+LangString BV_DisclaimerLink 2052 "由 AI 主导开发 · 查看免责声明"
+
+LangString BV_Disclaimer 1033 "BlinkView was developed primarily by AI. It is provided “as is” without warranties of any kind, express or implied. Keep backups of important photos.$\r$\n$\r$\nUnless applicable law requires otherwise or the parties agree otherwise in writing, the authors and contributors are not liable for losses arising from the use of BlinkView or the inability to use it, including file corruption, data loss and work interruptions."
+LangString BV_Disclaimer 2052 "BlinkView 由 AI 主导开发，按现状提供，不作任何明示或默示的担保。请妥善备份重要图片。$\r$\n$\r$\n除适用法律另有规定或另有书面约定外，作者和贡献者不对因使用或无法使用 BlinkView 造成的损失承担责任，包括文件损坏、数据丢失和工作中断。"
+
 LangString BV_InstallNow 1033 "&Install"
 LangString BV_InstallNow 2052 "安装(&I)"
 

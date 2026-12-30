@@ -105,6 +105,19 @@ class Website(unittest.TestCase):
         for key in ("chapters", "samples", "units", "photos"):
             self.assertEqual(len(english[key]), len(chinese[key]))
 
+    def test_disclaimer_matches_packaged_guide_and_setup(self):
+        strings = (build.ROOT / "scripts/installer/strings.nsh").read_text("utf-8")
+        guides = [("README.md", "Disclaimer", "1033", " "),
+                  ("README.zh-CN.md", "免责声明", "2052", "")]
+        for page, (filename, heading, locale, space) in zip(self.pages([]), guides, strict=True):
+            readme = (build.ROOT / filename).read_text("utf-8")
+            guide = readme.split("<!-- guide -->")[1].split("<!-- /guide -->")[0]
+            notice = guide.split(f"## {heading}\n")[1].split("\n## ")[0].strip()
+            self.assertIn("AI", notice)
+            self.assertIn(notice.replace("\n\n", space), page)
+            message = notice.replace("\n", r"$\r$\n")
+            self.assertIn(f'LangString BV_Disclaimer {locale} "{message}"', strings)
+
     def test_local_manifest_matches_version(self):
         versioned = f"BlinkView-{build.VERSION}-SHA256SUMS.txt"
         for name in build.files(build.VERSION) + ["SHA256SUMS.txt", versioned]:

@@ -57,6 +57,11 @@ Function ChooseFolder
   ${EndIf}
 FunctionEnd
 
+Function ShowDisclaimer
+  Pop $0
+  MessageBox MB_OK|MB_ICONINFORMATION "$(BV_Disclaimer)"
+FunctionEnd
+
 Function SetupPage
   !insertmacro MUI_HEADER_TEXT "$(BV_InstallTitle)" "$(BV_Intro)"
   nsDialogs::Create 1018
@@ -90,8 +95,11 @@ Function SetupPage
   ${NSD_CreateCheckBox} 0 84u 100% 14u "$(BV_Desktop)"
   Pop $DesktopBox
   ${NSD_SetState} $DesktopBox $CreateDesktop
-  ${NSD_CreateLabel} 0 106u 100% 32u "$(BV_Defaults)"
+  ${NSD_CreateLabel} 0 102u 100% 24u "$(BV_Defaults)"
   Pop $0
+  ${NSD_CreateLink} 0 128u 100% 13u "$(BV_DisclaimerLink)"
+  Pop $0
+  ${NSD_OnClick} $0 ShowDisclaimer
   Call SetInstallButton
   nsDialogs::Show
 FunctionEnd

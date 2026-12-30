@@ -75,6 +75,8 @@
   "hash": "View checksums",
   "language_q": "Can I change the language?",
   "language_a": "BlinkView follows the Windows display language. Press Ctrl + L to switch between English and Simplified Chinese for this session.",
+  "disclaimer_q": "AI development and disclaimer",
+  "disclaimer_a": "BlinkView was developed primarily by AI. It is provided “as is” without warranties of any kind, express or implied. Keep backups of important photos. Unless applicable law requires otherwise or the parties agree otherwise in writing, the authors and contributors are not liable for losses arising from the use of BlinkView or the inability to use it, including file corruption, data loss and work interruptions.",
   "credits_q": "Where did the images come from?",
   "credits": "The sample landscapes are AI-generated. The screenshots show BlinkView running on Windows, with photos from Unsplash and two views of the Westfjords by Barry Marsh.",
   "project": "Project",
