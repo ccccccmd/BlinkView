@@ -116,7 +116,7 @@ def verify(setup, package, root, all_users, custom):
     if custom:
         call(setup, *options, "/DESKTOP", folder=alias)
         assert read(uninstall, "InstallLocation") == str(destination)
-    uninstall_and_wait(alias / "Uninstall.exe", uninstall)
+    uninstall_and_wait(alias / "Uninstall.exe", uninstall, destination, menu, desktop)
     assert not destination.exists() and not menu.exists() and not desktop.exists()
 
     # Repeat with an existing parent, a regular file, then a nonempty folder.
@@ -171,7 +171,7 @@ def verify(setup, package, root, all_users, custom):
     outsider.write_bytes(b"preserve this file")
     call(setup, *options, "/NODESKTOP")
     assert not desktop.exists() and menu.is_file()
-    uninstall_and_wait(uninstaller, uninstall)
+    uninstall_and_wait(uninstaller, uninstall, viewer, menu, desktop)
     assert not viewer.exists() and not menu.exists()
     assert outsider.read_bytes() == b"preserve this file"
     assert read(command) is None and read(reg + "RegisteredApplications", "BlinkView") is None
@@ -184,12 +184,19 @@ def verify(setup, package, root, all_users, custom):
     print(f"Passed {scope} {'custom' if custom else 'default'} fresh install, repair, removal")
 
 
-def uninstall_and_wait(uninstaller, uninstall):
+def uninstall_and_wait(uninstaller, uninstall, *removed):
+    # NSIS runs a temporary copy. Its launcher can exit before the child removes
+    # the install folder, even after Uninstall.exe and the ARP entry are gone.
     call(uninstaller)
-    end = time.monotonic() + 20
-    while uninstaller.exists() or read(uninstall, "DisplayName") is not None:
+    end = time.monotonic() + 40
+    while True:
+        pending = [path.name for path in (uninstaller, *removed) if path.exists()]
+        if read(uninstall, "DisplayName") is not None:
+            pending.append("uninstall registration")
+        if not pending:
+            return
         if time.monotonic() > end:
-            raise TimeoutError("Uninstaller did not finish")
+            raise TimeoutError(f"Uninstall left {', '.join(pending)} in {uninstall}")
         time.sleep(.05)
 
 
