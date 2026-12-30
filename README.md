@@ -3,8 +3,9 @@
 <p align="center">A native image viewer for Windows 11 x64, written in Rust.</p>
 <p align="center">
   <a href="README.zh-CN.md" lang="zh-CN">简体中文</a> ·
-  <a href="docs/website.md">Website preview</a> ·
-  <a href="https://github.com/ccccccmd/BlinkView/actions/workflows/ci.yml">CI builds</a> ·
+  <a href="https://ccccccmd.github.io/BlinkView/">Website</a> ·
+  <a href="https://github.com/ccccccmd/BlinkView/releases/latest">Download</a> ·
+  <a href="https://github.com/ccccccmd/BlinkView/actions/workflows/ci.yml">CI</a> ·
   <a href="BUILD.md">Build</a> ·
   <a href="LICENSE">Apache 2.0</a>
 </p>
@@ -62,6 +63,8 @@ BlinkView rejects oversized requests. The current limits are 28 million pixels f
 ## Development
 
 [Build and package](BUILD.md) · [Architecture](docs/architecture.md) · [Benchmarks](bench/README.md) · [Measured results](docs/performance.md)
+
+[Website development](docs/website.md) · [Release checklist](docs/releasing.md)
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Third-party notices](THIRD-PARTY.md)
 

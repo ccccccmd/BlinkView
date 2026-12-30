@@ -3,8 +3,9 @@
 <p align="center">用 Rust 开发的 Windows 11 x64 原生图片查看器。</p>
 <p align="center">
   <a href="README.md" lang="en">English</a> ·
-  <a href="docs/website.md">官网预览</a> ·
-  <a href="https://github.com/ccccccmd/BlinkView/actions/workflows/ci.yml">CI 构建</a> ·
+  <a href="https://ccccccmd.github.io/BlinkView/zh-CN/">官网</a> ·
+  <a href="https://github.com/ccccccmd/BlinkView/releases/latest">下载最新版</a> ·
+  <a href="https://github.com/ccccccmd/BlinkView/actions/workflows/ci.yml">持续集成</a> ·
   <a href="BUILD.md">构建</a> ·
   <a href="LICENSE">Apache 2.0</a>
 </p>
@@ -62,6 +63,8 @@ BlinkView 由 AI 主导开发，按现状提供，不作任何明示或默示的
 ## 开发资料
 
 [构建与打包](BUILD.md) · [架构](docs/architecture.md) · [测试与基准](bench/README.md) · [性能实测](docs/performance.md)
+
+[官网开发](docs/website.md) · [发版检查清单](docs/releasing.md)
 
 [参与开发](CONTRIBUTING.md) · [安全反馈](SECURITY.md) · [更新记录](CHANGELOG.md) · [第三方组件](THIRD-PARTY.md)
 
