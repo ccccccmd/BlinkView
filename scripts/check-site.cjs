@@ -81,8 +81,14 @@ async function verify(browser, lang, width, height) {
   await checkChart(page, 0);
   const cta = await page.locator('.actions .btn--primary').boundingBox();
   assert(cta.y + cta.height <= height, 'Download must be visible at ' + width);
+  assert(await page.locator('.actions .btn-row').evaluate(el => el.scrollWidth <= el.clientWidth + 1),
+    'Downloads must fit their column at ' + width);
   assert.equal(await page.locator('#menu').isVisible(), mobile);
   if (mobile) {
+    for (const thumb of await page.locator('.thumbs button').all()) {
+      const box = await thumb.boundingBox();
+      assert(box.width >= 44 && box.height >= 44, 'Touch targets must be at least 44px');
+    }
     await page.locator('#menu').press('Enter');
     assert(await page.locator('#navigation').isVisible());
     assert(await page.locator('#navigation a').first().evaluate(el => el === document.activeElement));
@@ -140,6 +146,16 @@ async function verify(browser, lang, width, height) {
     assert.equal(await page.locator('.value').first().textContent(), reading);
     await checkChart(page, index);
   }
+  const method = page.locator('.method');
+  const chartTop = await page.locator('.chart').evaluate(el => el.offsetTop);
+  await method.press('Enter');
+  await page.locator('#method-info:popover-open').waitFor();
+  assert.equal(await page.locator('.chart').evaluate(el => el.offsetTop), chartTop);
+  await page.keyboard.press('Escape');
+  assert(await method.evaluate(el => el === document.activeElement));
+  await method.click();
+  await page.locator('#method-info button').click();
+  assert.equal(await page.locator('#method-info:popover-open').count(), 0);
   for (const summary of await page.locator('summary').all()) await summary.click();
   await checkSize();
   const problems = await page.evaluate(async () => {

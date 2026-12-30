@@ -125,7 +125,15 @@ $page_meta
             $metrics
           </div>
           <p class="meaning" data-explanations="$explanations">$explain</p>
-          <details><summary>$method</summary><p>$conditions</p><p>$memory</p></details>
+          <button class="method" popovertarget="method-info" aria-controls="method-info">
+            $method<svg aria-hidden="true"><use href="#arrow"/></svg>
+          </button>
+          <div id="method-info" role="region" aria-labelledby="method-title" popover>
+            <h3 id="method-title">$method</h3>
+            <p>$conditions</p>
+            <p>$memory</p>
+            <button popovertarget="method-info" popovertargetaction="hide" autofocus>$dismiss</button>
+          </div>
         </div>
         <figure class="chart" data-visual aria-labelledby="unit">
           <p id="unit" aria-live="polite" aria-atomic="true" data-metrics="$units">$unit</p>

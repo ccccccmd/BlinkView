@@ -47,6 +47,7 @@
   ],
   "hardware": "Tested with BlinkView 1.0.1 · Windows 11 x64 · Intel Core i7-1360P · Cached files",
   "method": "How we measured",
+  "dismiss": "Close",
   "conditions": "For each image we launched 25 new processes and took the median. Timing starts just before process creation and ends when the app submits the frame. It excludes File Explorer, cold disk reads and display latency.",
   "memory": "We sampled private memory 800 ms after the fitted image appeared, across five separate runs. Decoding can use more. The 24 MP progressive JPEG reached a median peak of 81.45 MiB.",
   "first": "First frame",

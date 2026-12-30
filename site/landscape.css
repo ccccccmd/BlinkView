@@ -135,7 +135,7 @@
 @media (max-width: 860px) {
   .nav__links { position: absolute; width: 100%; top: 100%; padding: 12px 24px; color: white; display: none; background: #0c1727f7; box-shadow: 0 10px 25px #0002; left: 0; translate: none }
   .nav__links.open { display: grid; gap: 4px }
-  #menu { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px }
+  #menu { display: grid; place-items: center; width: 44px; height: 44px }
 }
 @media (max-width: 760px), (max-aspect-ratio: 4/5) {
   .hero { height: clamp(560px, 100svh, 1180px) }
@@ -144,14 +144,14 @@
   .alpine { --center: 65% }
   .tide { --center: 32% }
   .dune { --center: 56% }
-  .hero__base { bottom: max(32px, 5cqh); flex-direction: column; align-items: center; gap: clamp(28px, 5.2cqh, 58px); text-align: center }
-  .hero__lead { font-size: clamp(23px, 5.6vw, 32px); margin: 0 auto 18px; max-width: 15em }
-  .actions .btn-row { flex-direction: row; flex-wrap: nowrap; justify-content: center; gap: 18px; align-items: center }
+  .hero__base { bottom: max(32px, 5cqh); flex-direction: column; align-items: stretch; gap: clamp(28px, 5.2cqh, 58px) }
+  .hero__lead { font-size: clamp(23px, 5.6vw, 32px); margin-bottom: 18px; max-width: 18em }
+  .actions .btn-row { flex-wrap: wrap; gap: 4px 18px; align-items: center }
   .actions .btn--primary { padding: 0 17px; gap: 8px }
   .actions .btn--primary svg { width: 17px }
-  .release { font-size: 13px; text-align: center; margin-top: 12px }
-  .reel { width: min(100%, 355px); min-height: 0 }
-  .thumbs button { aspect-ratio: 1.85; border-radius: 7px }
+  .release { font-size: 13px; margin-top: 12px }
+  .reel { width: 100%; min-height: 0 }
+  .thumbs button { aspect-ratio: 1.85; min-height: 44px; max-height: 96px; border-radius: 7px }
   .caption output { gap: 14px }
   .caption button { width: 44px }
   .nav__bar { height: 68px }
@@ -165,17 +165,37 @@
 @media (max-width: 370px) {
   .nav__tools { font-size: 13px; gap: 8px }
   .nav__bar .brand { font-size: 18px }
-  .actions .btn-row { gap: 12px }
+  .actions .btn-row { gap: 2px 12px }
   .actions .btn { font-size: 13px }
   .actions .btn--primary { padding-inline: 12px }
+  .actions .btn--secondary svg { display: none }
   .hero__lead { font-size: 20px }
-  .reel { width: 96% }
+}
+@media (max-width: 340px) {
+  .actions .btn--primary svg { display: none }
 }
 @media (max-width: 760px) and (max-height: 740px) {
   .hero__base { gap: 21px; bottom: 20px }
   .hero__lead { font-size: 20px; margin-bottom: 14px }
-  .wordmark { bottom: 68% }
+  .wordmark { bottom: 64%; font-size: min(15.9cqw, 36cqh - 82px) }
   .reel { gap: 8px }
   .thumbs button { aspect-ratio: 2.1 }
   .release { margin-top: 8px }
+}
+@media (min-width: 580px) and (max-height: 500px) {
+  .nav__bar { height: 56px }
+  .hero { height: max(360px, 100svh) }
+  .wordmark { bottom: 56%; font-size: min(15.9cqw, 44cqh - 68px) }
+  .hero__base { flex-direction: row; gap: 16px; bottom: 14px; align-items: end }
+  .hero__lead { font-size: 19px; margin-bottom: 10px }
+  .actions .btn-row { gap: 12px }
+  .actions .btn { min-height: 44px; font-size: 13px }
+  .actions .btn--primary { padding-inline: 13px }
+  .release { font-size: 12px; margin-top: 6px }
+  .thumbs button { min-height: 44px; max-height: 94px; aspect-ratio: 1.85 }
+}
+@media (min-width: 580px) and (max-width: 960px) and (max-height: 500px) {
+  .reel { width: 36%; gap: 8px }
+  .caption output { flex-direction: column; align-items: start; gap: 0 }
+  .caption button { width: 44px }
 }
