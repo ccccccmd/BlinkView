@@ -18,8 +18,8 @@ $page_meta
 <link rel="alternate" hreflang="en" href="${base}index.html">
 <link rel="icon" href="${base}logo.svg" type="image/svg+xml">
 <link rel="preload" href="${base}media/alpine.webp" as="image" fetchpriority="high">
-<link rel="stylesheet" href="${base}style.css">
-<link rel="stylesheet" href="${base}landscape.css">
+<link rel="stylesheet" href="$style_css">
+<link rel="stylesheet" href="$landscape_css">
 <link rel="stylesheet" href="${base}assets/motion/motion.css">
 <link rel="stylesheet" href="${base}assets/moments/counter-rolls/moment.css">
 <script>
@@ -33,8 +33,8 @@ $page_meta
     import('./${base}assets/moments/moments.js').catch(() => document.documentElement.classList.remove('mo-js'));
   }
 </script>
-<script src="${base}main.js" defer></script>
-<script src="${base}gallery.js" defer></script>
+<script src="$main_js" defer></script>
+<script src="$gallery_js" defer></script>
 </head>
 <body id="top">
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -93,6 +93,12 @@ $page_meta
             <div class="caption">
               <output aria-live="polite" aria-atomic="true"><span class="counter">01 / 03</span><span class="file">$first_name</span></output>
               <button aria-label="$previous" class="prev"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+              <button class="playback" data-pause="$pause" data-play="$play" aria-label="$pause" hidden>
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path class="pause" d="M7 5h3v14H7zm7 0h3v14h-3z"/>
+                  <path class="play" d="M7 4.5 19 12 7 19.5z"/>
+                </svg>
+              </button>
               <button aria-label="$next" class="next"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
             </div>
             <div class="thumbs">$thumbs</div>

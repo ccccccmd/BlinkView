@@ -1,6 +1,7 @@
 """Build the two static pages. No network, packages or server required."""
 
 import argparse
+from hashlib import sha256
 from html import escape
 import json
 from pathlib import Path
@@ -153,6 +154,10 @@ def render(out, repository, code, tag, assets, local=False, site_url=""):
     chapters, frames = tour(data, base, code)
     labels = chart(data["samples"])
     landscapes, ridges, thumbs = gallery(data["photos"], base)
+    # Content keys keep cached controls in sync with Pages. Offline paths stay literal.
+    for name in ("style.css", "landscape.css", "main.js", "gallery.js"):
+        version = sha256((out / name).read_bytes()).hexdigest()[:12] if site_url else ""
+        data[name.replace(".", "_")] = base + name + (f"?v={version}" if version else "")
     meta = []
     if site_url:
         canonical = escape(site_url.rstrip("/")) + ("/zh-CN/" if zh else "/")

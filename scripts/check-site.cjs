@@ -46,6 +46,43 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
+async function checkSlideshow(browser) {
+  const page = await browser.newPage({ reducedMotion: 'no-preference' });
+  page.setDefaultTimeout(6000);
+  page.on('pageerror', err => faults.push(String(err)));
+  await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await page.goto('http://127.0.0.1:' + server.address().port + prefix);
+  // Wait for the first visibility callback before advancing the page clock.
+  await page.evaluate(() => new Promise(resolve => {
+    const observer = new IntersectionObserver(() => {
+      observer.disconnect();
+      resolve();
+    });
+    observer.observe(document.querySelector('.hero'));
+  }));
+  const current = () => page.locator('.counter').textContent();
+  const advance = async index => {
+    await page.clock.fastForward(2999);
+    assert.equal(await current(), '0' + (index === 1 ? 3 : index - 1) + ' / 03');
+    await page.clock.fastForward(1);
+    await page.locator('.thumbs button:nth-child(' + index + ')[aria-pressed=true]').waitFor();
+    assert.equal(await current(), '0' + index + ' / 03');
+  };
+  for (const index of [2, 3, 1]) await advance(index);
+  const button = page.locator('.playback');
+  await button.press('Space');
+  assert.equal(await button.getAttribute('aria-label'), 'Play slideshow');
+  await page.clock.fastForward(9000);
+  assert.equal(await current(), '01 / 03');
+  await button.press('Enter');
+  await page.clock.fastForward(2200);
+  await page.locator('.next').press('Enter');
+  await page.locator('.thumbs button:nth-child(2)[aria-pressed=true]').waitFor();
+  await advance(3);
+  await page.close();
+}
+
 async function verify(browser, lang, width, height) {
   const base = 'http://127.0.0.1:' + server.address().port;
   const zh = lang === 'zh-CN';
@@ -65,6 +102,11 @@ async function verify(browser, lang, width, height) {
     return route.abort();
   });
   await page.goto(base + prefix + (zh ? 'zh-CN/' : '') + 'index.html');
+  const control = page.locator('.playback');
+  const label = reduced ? (zh ? '播放轮播' : 'Play slideshow') : (zh ? '暂停轮播' : 'Pause slideshow');
+  assert.equal(await control.getAttribute('aria-label'), label);
+  assert.equal(await page.locator('.caption output').getAttribute('aria-live'), reduced ? 'polite' : 'off');
+  if (!reduced) await control.evaluate(button => button.click());
   const checkSize = async () => {
     const size = await page.evaluate(() => document.documentElement.scrollWidth);
     assert(size <= width, lang + ' ' + width + ' overflow ' + size);
@@ -85,8 +127,8 @@ async function verify(browser, lang, width, height) {
     'Downloads must fit their column at ' + width);
   assert.equal(await page.locator('#menu').isVisible(), mobile);
   if (mobile) {
-    for (const thumb of await page.locator('.thumbs button').all()) {
-      const box = await thumb.boundingBox();
+    for (const button of await page.locator('.reel button').all()) {
+      const box = await button.boundingBox();
       assert(box.width >= 44 && box.height >= 44, 'Touch targets must be at least 44px');
     }
     await page.locator('#menu').press('Enter');
@@ -184,6 +226,7 @@ async function verify(browser, lang, width, height) {
   let browser;
   try {
     browser = await chromium.launch();
+    await checkSlideshow(browser);
     for (const lang of ['en', 'zh-CN']) {
       for (const [w, h] of [[1440, 900], [1280, 720], [1024, 768], [820, 1180], [768, 1024],
         [390, 844], [320, 640]]) await verify(browser, lang, w, h);

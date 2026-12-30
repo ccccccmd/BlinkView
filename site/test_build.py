@@ -87,6 +87,14 @@ class Website(unittest.TestCase):
             self.assertIn(f'<link rel="canonical" href="{base}{subdir}">', page)
             self.assertIn(f'content="{base}media/summit-{locale}.webp"', page)
             self.assertIn(f'content="{base}{subdir}"', page)
+            links = Links()
+            links.feed(page)
+            versioned = [urlparse(url) for url in links.urls if "?v=" in url]
+            self.assertEqual({Path(url.path).name for url in versioned},
+                             {"style.css", "landscape.css", "main.js", "gallery.js"})
+            for url in versioned:
+                self.assertRegex(url.query, r"^v=[0-9a-f]{12}$")
+                self.assertTrue((self.out / subdir / url.path).is_file())
 
     def test_stable_downloads(self):
         current = release("v1.10.0")

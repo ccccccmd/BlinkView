@@ -43,6 +43,10 @@ The website uses motion styles, an entrance script and a counter from [taste-ski
 
 首屏入场、悬停反馈和数字滚动使用以上 MIT 许可文件。系统开启减少动态效果时，页面直接显示最终状态。离线双击普通构建的 HTML 文件仍可切图、放大和切换图表，完整入场效果需要通过 HTTP 预览。
 
+The three landscapes advance every three seconds. Pause or resume with the middle button between the arrows. A manual selection resets the interval. The timer stops when the banner scrolls out of view or the tab is hidden. With reduced motion enabled, the slideshow starts paused and switches without fading.
+
+首页三张风景图每 3 秒切换一次。点击左右箭头之间的按钮可暂停或继续。手动选图后重新计时。离开首屏或切到其他标签页时，轮播暂停。系统开启“减少动态效果”时，默认暂停轮播，切图时关闭渐变。
+
 ## Site content · 页面内容
 
 Edit `site/en.json` and `site/zh.json` together. The benchmark table in `site/build.py` corresponds to [the documented measurements](performance.md). Keep the tested version next to those numbers. The release tag shown on the download button can advance independently.
