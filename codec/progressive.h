@@ -1,130 +1,162 @@
-/* libjpeg's virtual block interface, only for buffered progressive previews.
- * The first interleaved DC scan has exactly one coefficient per 8x8 block.
- * Keep just DC values and an access window for the first (usually luma) plane.
- * All entropy, IDCT, upsampling and color conversion stay in libjpeg. */
+/* Buffered progressive decode with smoothing disabled. libjpeg reads
+ * or writes one iMCU band per component at a time. Only those windows need
+ * unpacked JBLOCKs. Keep the other bands lossless across refinement scans. */
+#if defined(_M_ARM64)
+#include "bands_arm64.h"
+#else
+#include "bands_x64.h"
+#endif
+
 struct Plane {
-    JDIMENSION width, height, capacity, start, count, filled;
-    int dirty;
-    size_t released;
+    size_t count, raw;
+    JDIMENSION depth, bands, active, next;
+    int dirty, dc_only;
     JBLOCKARRAY rows;
-    JBLOCKROW window, blocks;
     JCOEF *dc;
+    uint8_t *storage, *scratch;
+    size_t *length;
 };
 
 struct BlockStore {
+    struct Scans *scans;
     struct Plane planes[3];
     uint64_t remaining;
     unsigned count;
-    int preview, final_pass;
+    int preview, final_pass, stream;
 };
 
+/* The progressive Huffman reader sets coef_bits at the start of each
+ * scan. Once every coefficient reaches bit zero, this AC scan completes
+ * the image. In buffered mode libjpeg can decode it one iMCU ahead of
+ * output. An incomplete progression still takes the full input path. */
+static int last_ac_scan(const struct Session *s) {
+    const struct jpeg_decompress_struct *d=&s->d;
+    if (!s->store->count || !d->coef_bits || d->input_iMCU_row ||
+        !d->Ss || d->Al || d->comps_in_scan!=1 || d->do_block_smoothing) return 0;
+    for (int i=0; i<d->num_components; ++i)
+        for (int k=0; k<DCTSIZE2; ++k)
+            if (d->coef_bits[i][k]!=0) return 0;
+    return 1;
+}
+
+static void close_scans(struct Scans *set);
+
 static void release_blocks(struct BlockStore *store) {
+    close_scans(store->scans);
     for (unsigned i=0; i<store->count; ++i) {
-        struct Plane *p=&store->planes[i];
-        if (p->blocks) VirtualFree(p->blocks,0,MEM_RELEASE);
-        if (p->dc) VirtualFree(p->dc,0,MEM_RELEASE);
+        if (store->planes[i].storage) VirtualFree(store->planes[i].storage,0,MEM_RELEASE);
     }
 }
 
-static void *zero_pages(j_common_ptr c, size_t bytes) {
-    void *mem=VirtualAlloc(NULL,bytes,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE);
-    if (!mem) {
-        ((struct Session *)c)->error=4;
-        failed(c);
-    }
-    return mem;
+static void *workspace(j_common_ptr c, size_t size) {
+    return (*c->mem->alloc_large)(c,JPOOL_IMAGE,size);
 }
 
 static jvirt_barray_ptr request_blocks(j_common_ptr c,int pool,boolean clear,
                                         JDIMENSION w,JDIMENSION h,JDIMENSION cap) {
-    struct BlockStore *store=((struct Session *)c)->store;
-    if (pool!=JPOOL_IMAGE || !clear || !w || !h || !cap ||
-        w>8200 || h>8200 || cap>20 || store->count>=3) failed(c);
-    if (cap>h) cap=h;
+    struct Session *s=(struct Session *)c;
+    struct BlockStore *store=s->store;
+    if (pool!=JPOOL_IMAGE || !clear || !w || !h || !cap || w>8200 || h>8200 ||
+        store->count>=3 || store->count>=(unsigned)s->d.num_components) failed(c);
+    JDIMENSION depth=s->d.comp_info[store->count].v_samp_factor;
+    if (!depth || depth>4 || depth>cap || h%depth) failed(c);
     size_t bytes=(size_t)w*h*sizeof(JBLOCK);
     if (bytes>store->remaining) {
-        ((struct Session *)c)->error=4;
+        s->error=4;
         failed(c);
     }
     store->remaining-=bytes;
     struct Plane *p=&store->planes[store->count++];
-    p->width=w; p->height=h; p->capacity=cap;
-    p->rows=(*c->mem->alloc_large)(c,JPOOL_IMAGE,h*sizeof(JBLOCKROW));
-    /* Subsequent planes are usually subsampled chroma. Let the first scan
-     * fill them in place instead of copying them on the next pass. */
-    if (store->count!=1) {
-        p->blocks=zero_pages(c,bytes);
-        for (JDIMENSION y=0; y<h; ++y) p->rows[y]=p->blocks+(size_t)y*w;
-        return (jvirt_barray_ptr)p;
+    p->depth=depth;
+    p->bands=h/depth;
+    p->active=p->bands;
+    p->count=(size_t)w*depth;
+    p->raw=p->count*sizeof(JBLOCK);
+    /* Reserve the original coefficient budget, commit only the pages
+     * containing live data. Slots may share a page but never a byte. */
+    p->storage=VirtualAlloc(NULL,bytes,MEM_RESERVE,PAGE_READWRITE);
+    if (!p->storage) {
+        s->error=4;
+        failed(c);
     }
-    size_t offset=((size_t)w*h*sizeof(JCOEF)+63)&~(size_t)63;
-    p->dc=zero_pages(c,offset+(size_t)w*cap*sizeof(JBLOCK));
-    p->window=(JBLOCKROW)((unsigned char *)p->dc+offset);
-    for (JDIMENSION i=0; i<cap; ++i) p->rows[i]=p->window+(size_t)i*w;
+    p->length=workspace(c,p->bands*sizeof(size_t));
+    memset(p->length,0,p->bands*sizeof(size_t));
+    p->dc=workspace(c,(size_t)w*h*sizeof(JCOEF));
+    memset(p->dc,0,(size_t)w*h*sizeof(JCOEF));
+    p->scratch=workspace(c,p->raw);
+    p->rows=workspace(c,depth*sizeof(JBLOCKROW));
+    p->rows[0]=workspace(c,p->raw);
+    for (JDIMENSION i=1; i<depth; ++i) p->rows[i]=p->rows[0]+(size_t)i*w;
     return (jvirt_barray_ptr)p;
 }
 
-static void save_dc(struct Plane *p) {
-    if (!p->dirty) return;
-    JCOEF *dest=p->dc+(size_t)p->start*p->width;
-    size_t count=(size_t)p->count*p->width;
-    for (size_t i=0; i<count; ++i) dest[i]=p->window[i][0];
-    p->dirty=0;
+static void save_band(j_common_ptr c, struct Plane *p) {
+    JBLOCKROW blocks=p->rows[0];
+    if (p->dc_only) {
+        JCOEF *dst=p->dc+p->active*p->count;
+        for (size_t i=0; i<p->count; ++i) dst[i]=blocks[i][0];
+        return;
+    }
+    size_t len=pack_band(blocks,p->count,p->scratch);
+    uint8_t *slot=p->storage+p->active*p->raw;
+    if (len>p->length[p->active] && !VirtualAlloc(slot,len,MEM_COMMIT,PAGE_READWRITE)) {
+        ((struct Session *)c)->error=4;
+        failed(c);
+    }
+    memcpy(slot,len==p->raw ? (const void *)blocks : p->scratch,len);
+    p->length[p->active]=len;
 }
+
+#include "source.h"
+#include "scans.h"
 
 static JBLOCKARRAY access_blocks(j_common_ptr c,jvirt_barray_ptr opaque,
                                  JDIMENSION start,JDIMENSION count,boolean write) {
     struct Session *s=(struct Session *)c;
     struct Plane *p=(struct Plane *)opaque;
-    if (!count || count>p->capacity || start>p->height-count) failed(c);
-    if (!p->blocks && s->store->preview && s->d.input_scan_number==1 && !s->d.Ss && !s->d.Se) {
-        if (p->start!=start || p->count!=count) {
-            save_dc(p);
-            p->start=start;
-            p->count=count;
-            const JCOEF *src=p->dc+(size_t)start*p->width;
-            /* The other 63 coefficients remain zero throughout a DC-only scan. */
-            for (size_t i=0; i<(size_t)count*p->width; ++i) p->window[i][0]=src[i];
-        }
-        if (write) p->dirty=1;
-        return p->rows;
-    }
-
-    /* A subsequent scan walks a component one band at a time. Populate its
-     * DC values as each row is first requested so the decoder can reuse the
-     * same cache lines. Padded rows need not be visited in order. */
-    if (!p->blocks) {
-        save_dc(p);
-        p->blocks=zero_pages(c,(size_t)p->width*p->height*sizeof(JBLOCK));
-        memset(p->rows,0,p->height*sizeof(JBLOCKROW));
-    }
+    if (count!=p->depth || start%p->depth) failed(c);
+    JDIMENSION band=start/p->depth;
+    if (band>=p->bands) failed(c);
     if (s->store->final_pass) {
-        size_t offset=(size_t)start*p->width*sizeof(JBLOCK);
-        if (write || offset<p->released) failed(c);
-        /* This last read is forward-only with block smoothing disabled.
-         * Subsampled planes reach the same image row with fewer blocks.
-         * Drop their prefix at about the same time as the first plane,
-         * before the fitted output buffer is allocated. One call per plane. */
-        const struct Plane *first=&s->store->planes[0];
-        size_t prefix=2u<<20;
-        if (p->width<=first->width/2) prefix/=2;
-        if (p->height<=first->height/2) prefix/=2;
-        if (!p->released && offset>=prefix &&
-            VirtualFree(p->blocks,prefix,MEM_DECOMMIT))
-            p->released=prefix;
-    }
-    if (p->dc) {
-        for (JDIMENSION y=start; y<start+count; ++y) {
-            if (p->rows[y]) continue;
-            size_t base=(size_t)y*p->width;
-            p->rows[y]=p->blocks+base;
-            for (JDIMENSION x=0; x<p->width; ++x) p->rows[y][x][0]=p->dc[base+x];
-            p->filled++;
-        }
-        if (p->filled==p->height) {
-            VirtualFree(p->dc,0,MEM_RELEASE);
-            p->dc=NULL;
+        if (band!=p->next || (write && !s->store->stream)) failed(c);
+        if (!write) p->next++;
+        if (s->store->scans && s->store->scans->created) {
+            if (!advance_scans(s,band)) failed(c);
+            return p->rows;
         }
     }
-    return p->rows+start;
+    /* DC refinement touches one coefficient per block. The AC scans
+     * neither read nor modify that coefficient. Keep their backing store
+     * untouched throughout every DC-only scan, including refinements. */
+    int dc=write ? (s->d.Ss==0 && s->d.Se==0) : s->store->preview;
+    if (band!=p->active || dc!=p->dc_only) {
+        if (p->dirty) save_band(c,p);
+        p->dirty=0;
+        p->active=band;
+        size_t len=p->length[band];
+        JBLOCKROW blocks=p->rows[0];
+        const uint8_t *slot=p->storage+band*p->raw;
+        if (dc) {
+            if (!p->dc_only) memset(blocks,0,p->raw);
+            const JCOEF *values=p->dc+band*p->count;
+            for (size_t i=0; i<p->count; ++i) blocks[i][0]=values[i];
+        } else if (!len) {
+            memset(blocks,0,p->raw);
+        } else if (len==p->raw) {
+            memcpy(blocks,slot,len);
+        } else if (!unpack_band(slot,len,blocks,p->count)) {
+            failed(c);
+        }
+        p->dc_only=dc;
+    }
+    if (write) p->dirty=1;
+    if (!write && !dc) {
+        /* Final reads advance strictly forward. Never repack a band
+         * after the last refinement has reached its inverse DCT. */
+        p->dirty=0;
+        const JCOEF *values=p->dc+band*p->count;
+        JBLOCKROW blocks=p->rows[0];
+        for (size_t i=0; i<p->count; ++i) blocks[i][0]=values[i];
+    }
+    return p->rows;
 }

@@ -275,9 +275,12 @@ fn native_opaque_wic_photo_matches_original_bgra() {
     assert!(image.bitmap.bgra() == original.bitmap.pixels);
 }
 
-#[cfg(target_arch = "aarch64")]
 #[test]
 fn small_view_keeps_exact_jpeg_samples_within_fit_budget() {
+    #[cfg(target_arch = "x86_64")]
+    if !(is_x86_feature_detected!("ssse3") && is_x86_feature_detected!("bmi2")) {
+        return;
+    }
     let src = Size::new(6000, 4000);
     let port = Size::new(901, 592);
     let step = src.fit_scale(port) * 1.2;
@@ -294,7 +297,6 @@ fn small_view_keeps_exact_jpeg_samples_within_fit_budget() {
     }
 }
 
-#[cfg(target_arch = "aarch64")]
 #[test]
 fn progressive_bands_match_sequential_pixels_through_the_last_partial_mcu() {
     for sampling in ["gray", "444", "422"] {
@@ -316,7 +318,6 @@ fn progressive_bands_match_sequential_pixels_through_the_last_partial_mcu() {
     }
 }
 
-#[cfg(target_arch = "aarch64")]
 #[test]
 fn photo_scans_match_at_fit_and_at_the_first_zoom_step() {
     let port = Size::new(901, 592);

@@ -156,44 +156,28 @@ impl Bitmap {
 
 #[inline(always)]
 fn remaining_bound(rows: usize, width: usize) -> usize {
-    if cfg!(target_arch = "aarch64") {
-        // Eight pixels need a two-byte header and at most 3 x 8 bytes.
-        // Only the tail is verbatim BGRA. The caller already counted the
-        // final eight readable padding bytes in end.
-        rows * (width / 8 * 26 + width % 8 * 4)
-    } else {
-        rows * width * 4 + 26
-    }
+    // Eight pixels need at most a two-byte header and 3 x 8 bytes.
+    // The tail is verbatim BGRA. The caller accounts for the padding.
+    rows * (width / 8 * 26 + width % 8 * 4)
 }
 
 // A 2x linear reduction can have four times the fitted pixel count.
-// On ARM64 try a short prefix before rejecting the larger grid. Its row
-// index can point at matching bytes already inside the same fit allocation.
-const GRID_RATIO: u64 = if cfg!(target_arch = "aarch64") { 4 } else { 2 };
-const MIN_DIVISOR: usize = if cfg!(target_arch = "aarch64") { 2 } else { 1 };
-const PROBE: usize = if cfg!(target_arch = "aarch64") {
-    96
-} else {
-    32
-};
+// Probe a bounded prefix and use only the original fit allocation.
+const GRID_RATIO: u64 = 4;
+const MIN_DIVISOR: usize = 2;
+const PROBE: usize = 96;
 
 #[inline(always)]
 fn locate(data: &[u8], index: &RowIndex, cursor: usize, bytes: usize) -> (usize, usize) {
-    #[cfg(target_arch = "aarch64")]
-    {
-        // A row is self-delimiting for a fixed width. Compare all its
-        // bytes, never a checksum, before taking a reference. Bound the
-        // search independently of image height.
-        let row = &data[cursor..cursor + bytes];
-        for &start in index.offsets.iter().rev().take(64) {
-            let start = start as usize;
-            if start + bytes <= cursor && data[start..start + bytes] == *row {
-                return (start, 0);
-            }
+    // A row is self-delimiting for a fixed width. Only reference a
+    // complete, byte-identical row. Bound the search independently of height.
+    let row = &data[cursor..cursor + bytes];
+    for &start in index.offsets.iter().rev().take(64) {
+        let start = start as usize;
+        if start + bytes <= cursor && data[start..start + bytes] == *row {
+            return (start, 0);
         }
     }
-    #[cfg(target_arch = "x86_64")]
-    let _ = (data, index);
     (cursor, bytes)
 }
 
@@ -228,9 +212,11 @@ mod tests {
         }
     }
 
-    #[cfg(target_arch = "aarch64")]
     #[test]
     fn last_rows_fit_even_with_full_width_channels_and_verbatim_tails() {
+        if !available() {
+            return;
+        }
         for width in 8..=33 {
             let row: Vec<_> = (0..width)
                 .map(|x| {
@@ -244,7 +230,7 @@ mod tests {
             let mut data = vec![0; remaining_bound(3, width) + 8];
             let mut cursor = 0;
             for _ in 0..3 {
-                // SAFETY: NEON is guaranteed on Windows ARM64.
+                // SAFETY: the CPU check above gates encoding.
                 cursor += unsafe { encode(&row, &mut data[cursor..]) }.unwrap();
             }
             assert_eq!(cursor + 8, data.len());

@@ -1,6 +1,7 @@
 //! Lossless, independently readable rows for an opaque scaled JPEG.
 //! Blocks of eight pixels store horizontal differences of G, B-G and R-G.
-//! Each plane takes 0..8 bytes. A two-byte header holds the three bit widths.
+//! Each plane takes 0..8 bytes. When both color differences are constant,
+//! a single tag stores just the green width. Other blocks use two bytes.
 //! No encoded bytes originate outside this module.
 use core::arch::x86_64::*;
 
@@ -8,6 +9,7 @@ pub(super) fn available() -> bool {
     is_x86_feature_detected!("ssse3") && is_x86_feature_detected!("bmi2")
 }
 
+const GREEN_ONLY: u8 = 0xf0;
 const ONES: u64 = 0x0101010101010101;
 fn mask(bits: usize) -> u64 {
     ((1u64 << bits) - 1) * ONES
@@ -53,7 +55,14 @@ pub(super) unsafe fn encode(src: &[[u8; 4]], dst: &mut [u8]) -> Option<usize> {
         let b = _mm_cvtsi128_si64(bg) as u64;
         let g = _mm_cvtsi128_si64(_mm_srli_si128::<8>(bg)) as u64;
         let r = _mm_cvtsi128_si64(red) as u64;
-        let (nb, ng, nr) = (width(b), width(g), width(r));
+        let ng = width(g);
+        if b | r == 0 {
+            buf[0] = GREEN_ONLY | ng as u8;
+            buf[1..9].copy_from_slice(&_pext_u64(g, mask(ng)).to_le_bytes());
+            n += 1 + ng;
+            continue;
+        }
+        let (nb, nr) = (width(b), width(r));
         buf[0] = (nb | (ng << 4)) as u8;
         buf[1] = nr as u8;
         // Writes overlap only in unused high bytes of the preceding word.
@@ -73,17 +82,26 @@ pub(super) unsafe fn decode(src: &[u8], dst: &mut [[u8; 4]]) {
     let mut n = 0;
     let mut prev = _mm_setzero_si128();
     for block in blocks {
-        let nb = (src[n] & 15) as usize;
-        let ng = (src[n] >> 4) as usize;
-        let nr = src[n + 1] as usize;
+        let tag = src[n];
         let extract = |i: usize, bits| {
             let v = u64::from_le_bytes(src[i..i + 8].try_into().unwrap());
             _mm_cvtsi64_si128(_pdep_u64(v, mask(bits)) as i64)
         };
-        let b = extract(n + 2, nb);
-        let g = extract(n + 2 + nb, ng);
-        let r = extract(n + 2 + nb + ng, nr);
-        n += 2 + nb + ng + nr;
+        let (b, g, r) = if tag >= GREEN_ONLY {
+            let ng = (tag - GREEN_ONLY) as usize;
+            let g = extract(n + 1, ng);
+            n += 1 + ng;
+            (_mm_setzero_si128(), g, _mm_setzero_si128())
+        } else {
+            let nb = (tag & 15) as usize;
+            let ng = (tag >> 4) as usize;
+            let nr = src[n + 1] as usize;
+            let b = extract(n + 2, nb);
+            let g = extract(n + 2 + nb, ng);
+            let r = extract(n + 2 + nb + ng, nr);
+            n += 2 + nb + ng + nr;
+            (b, g, r)
+        };
         let bg = _mm_unpacklo_epi8(b, g);
         let ra = _mm_unpacklo_epi8(r, _mm_setzero_si128());
         let mut prefix = |v| {

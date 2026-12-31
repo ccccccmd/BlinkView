@@ -7,11 +7,11 @@ use crate::raster::Reducer;
 // A sequential JPEG needs only a few rows to amortize the FFI call.
 // The reducer retains its own two interpolation rows across callbacks.
 pub(super) const ROWS: u32 = 4;
-// Collect enough final lines to let libjpeg retire its first coefficient
-// pages before allocating the fitted destination. Bound scratch to 512 KiB.
+// ARM64 batches up to 512 KiB per call. With streamed coefficients
+// x64 can use the same small output buffer for both kinds of JPEG.
 pub(super) const PROGRESSIVE_ROWS: u32 = 64;
 pub(super) fn band_height(width: u32, progressive: bool) -> u32 {
-    if progressive && width <= 2048 {
+    if cfg!(target_arch = "aarch64") && progressive && width <= 2048 {
         PROGRESSIVE_ROWS
     } else {
         ROWS
@@ -168,12 +168,8 @@ impl Strips {
     }
 }
 
-#[cfg(target_arch = "aarch64")]
 mod pipeline;
-#[cfg(target_arch = "aarch64")]
 pub(super) use pipeline::Feed;
-#[cfg(target_arch = "x86_64")]
-pub(super) type Feed = Strips;
 
 #[cfg(test)]
 mod tests {
