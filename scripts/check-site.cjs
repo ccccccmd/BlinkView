@@ -219,6 +219,9 @@ async function verify(browser, lang, width, height) {
     }));
     return [
       ...[...document.images].filter(img => img.src && !img.naturalWidth).map(img => img.src),
+      ...[...document.querySelectorAll('.thumbs img')].filter(img =>
+        img.currentSrc.endsWith('-thumb.webp') && (img.clientWidth > 192 || img.clientHeight > 88))
+        .map(img => 'Undersized thumbnail ' + img.currentSrc),
       ...[...document.links].filter(a => a.hash && a.origin === location.origin &&
         !document.getElementById(a.hash.slice(1))).map(a => a.href),
     ];

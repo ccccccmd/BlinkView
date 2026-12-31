@@ -70,7 +70,10 @@ def gallery(titles, base):
         )
         thumbs.append(
             f'<button aria-label="{title}" aria-pressed="{str(not i).lower()}">'
-            f'<img src="{base}media/{name}-thumb.webp" alt="" width="192" height="88"></button>'
+            f'<img src="{base}media/{name}-thumb.webp" alt="" width="192" height="88" fetchpriority="low" '
+            f'srcset="{base}media/{name}-thumb.webp 192w, {src} 1860w" '
+            'sizes="(max-width: 760px) 35vw, (max-aspect-ratio: 4/5) 35vw, '
+            '(max-width: 960px) 19vw, min(285px, 21vw)"></button>'
         )
     return "\n".join(layers), "\n".join(ridges), "\n".join(thumbs)
 
