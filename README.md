@@ -61,7 +61,9 @@ Use Tab and the arrow keys to change options. Save applies the changes. Esc canc
 
 JPEG, PNG, BMP and WebP work without additional codecs. HEIC, HEIF and AVIF support depends on Windows codecs. BlinkView shows the first frame of animated files. It does not edit, index or upload your pictures.
 
-The evictable image cache has a 20 MiB budget. The current image, visible detail, decoder buffers and graphics resources use additional memory. Progressive JPEG decoding can briefly use much more. Some thumbnails stay blank when over budget. You can still select them.
+When you zoom in one wheel step, BlinkView can reuse JPEG detail it kept while opening the photo. Large progressive JPEGs can decode in small bands to reduce peak memory on both x64 and ARM64.
+
+Nearby photos and thumbnails share a 20 MiB cache. The current image, visible detail, decoder buffers and graphics resources use additional memory. Some thumbnails stay blank when over budget. You can still select them.
 
 BlinkView rejects oversized requests. The current limits are 28 million pixels for static WebP, 8 million for the first animated WebP frame and 33,554,432 for clipboard copies. Other decoders have their own limits.
 <!-- /guide -->

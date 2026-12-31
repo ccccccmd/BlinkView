@@ -131,6 +131,9 @@
   "offline_a": "No. BlinkView reads local files without uploading or indexing them. If you save your preferences, it stores the language, wheel action, toolbar and zoom style. It saves no image paths.",
   "format_limit_q": "What are the size limits for WebP and copying?",
   "format_limit_a": "BlinkView accepts static WebP up to 28 million pixels and an animated WebP first frame up to 8 million. A clipboard copy can contain up to 33,554,432 pixels.",
+  "zoom_bench": "JPEG zoom on x64",
+  "zoom_context": "One wheel step on a 24 MP progressive JPEG. We tested v1.2.0 and the code for v1.2.1 (commit 5c1c194) on the same Windows x64 runner with GDI and a 901 × 633 window area.",
+  "zoom_method": "The table shows median time to the last visible change over 12 trials and median peak private memory over five separate runs. Results depend on the photo and window size.",
   "current_bench": "24 MP progressive JPEG",
   "older_bench": "Seven images on x64",
   "sample_label": "Sample",
@@ -144,6 +147,7 @@
   "full_history": "Full changelog on GitHub",
   "upgrade": "For an installed copy, close the viewer and run the new installer using the original scope and folder. For a portable copy, extract the new ZIP into a fresh folder.",
   "revisions": {
+    "1.2.1": "On x64, one wheel step can reuse JPEG detail from the first decode. Opening or zooming into large progressive JPEGs can use less memory.",
     "1.2.0": "Native Windows 11 ARM64 builds arrive alongside x64. On Arm, large progressive JPEGs show a preview before the remaining scans are decoded in small bands.",
     "1.1.0": "Save four preferences with S. Change how the wheel works and use Ctrl + wheel to zoom. Large progressive JPEGs can show a preview while decoding continues.",
     "1.0.3": "Open a single image from the classic Windows context menu without changing its default viewer. Setup remembers the folder of an existing all-users installation.",
