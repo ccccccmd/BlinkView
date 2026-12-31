@@ -19,13 +19,47 @@ fn pack(x: u64, bits: usize) -> u64 {
     (x & HALF) | ((x >> 32) << (4 * bits))
 }
 
-fn unpack(x: u64, bits: usize) -> u64 {
-    // The load may extend into the next plane. Mask off any unrelated
-    // bits after spreading the eight fields to their final positions.
-    let x = (x & HALF) | (x >> (4 * bits) << 32);
-    let x = (x & PAIRS) | (((x >> (2 * bits)) & PAIRS) << 16);
-    let x = (x & BYTES) | (((x >> bits) & BYTES) << 8);
-    x & (((1u64 << bits) - 1) * 0x0101_0101_0101_0101)
+// A field of at most eight bits spans one or two bytes. For every
+// supported width, plan the byte pairs and right shifts once at compile time.
+struct Expansion {
+    pairs: [u8; 16],
+    shifts: [i16; 8],
+}
+
+static EXPAND: [Expansion; 9] = {
+    let mut plans = [const {
+        Expansion {
+            pairs: [0; 16],
+            shifts: [0; 8],
+        }
+    }; 9];
+    let mut bits = 0;
+    while bits <= 8 {
+        let mut i = 0;
+        while i < 8 {
+            let pos = i * bits;
+            plans[bits].pairs[2 * i] = (pos / 8) as u8;
+            plans[bits].pairs[2 * i + 1] = (pos / 8 + 1) as u8;
+            plans[bits].shifts[i] = -((pos % 8) as i16);
+            i += 1;
+        }
+        bits += 1;
+    }
+    plans
+};
+
+#[inline(always)]
+fn unpack(x: u64, bits: usize) -> uint8x8_t {
+    let p = &EXPAND[bits];
+    // SAFETY: the fixed-size arrays cover one full register per load.
+    // A pair ending at byte 8 reads the zeroed upper half of the table.
+    unsafe {
+        let table = vcombine_u8(vcreate_u8(x), vdup_n_u8(0));
+        let lanes = vqtbl1q_u8(table, vld1q_u8(p.pairs.as_ptr()));
+        let aligned = vshlq_u16(vreinterpretq_u16_u8(lanes), vld1q_s16(p.shifts.as_ptr()));
+        let mask = vdup_n_u8(((1u16 << bits) - 1) as u8);
+        vand_u8(vmovn_u16(aligned), mask)
+    }
 }
 
 #[target_feature(enable = "neon")]
@@ -73,7 +107,7 @@ pub(super) unsafe fn decode(src: &[u8], dst: &mut [[u8; 4]]) {
             let bits = (header >> (4 * i) & 15) as usize;
             let word = u64::from_le_bytes(src[n..n + 8].try_into().unwrap());
             n += bits;
-            let zig = vcreate_u8(unpack(word, bits));
+            let zig = unpack(word, bits);
             let sign = vneg_s8(vreinterpret_s8_u8(vand_u8(zig, vdup_n_u8(1))));
             let d = veor_u8(vshr_n_u8::<1>(zig), vreinterpret_u8_s8(sign));
             // Inclusive prefix sum, with a carry from the preceding block.
@@ -109,7 +143,10 @@ mod tests {
                     .fold(0u64, |v, x| (v << bits) | u64::from(x));
                 assert_eq!(pack(word, bits), expected);
                 let padding = u64::MAX.checked_shl(8 * bits as u32).unwrap_or(0);
-                assert_eq!(unpack(expected | padding, bits), word);
+                let result = unpack(expected | padding, bits);
+                // SAFETY: Windows ARM64 requires NEON.
+                let got = unsafe { vget_lane_u64::<0>(vreinterpret_u64_u8(result)) };
+                assert_eq!(got, word);
             }
         }
     }

@@ -27,7 +27,7 @@ def png(name, width, height):
     (TARGET / name).write_bytes(b'\x89PNG\r\n\x1a\n' + payload)
 
 
-def jpeg_pair(encoder):
+def jpeg_pair(encoder, variants):
     # Encode identical input both ways. Tests compare the final pixels exactly.
     with TemporaryDirectory(dir=ROOT / '.local') as tmp:
         source = Path(tmp) / 'test.ppm'
@@ -45,18 +45,36 @@ def jpeg_pair(encoder):
             subprocess.run([encoder, '-quality', '87', *flags, '-outfile', TARGET / name, source],
                            check=True)
 
+        if variants:
+            # An odd final MCU, a grayscale plane, and full-resolution
+            # chroma with coefficients too wide for the compact modes.
+            import random
+            with source.open('wb') as image:
+                image.write(b'P6\n3001 2003\n255\n')
+                rng = random.Random(42)
+                for y in range(2003):
+                    line = pattern[y % 128][:3001 * 3] if y < 1700 else rng.randbytes(3001 * 3)
+                    image.write(line)
+            for label, options in [('gray', ['-grayscale']), ('444', ['-sample', '1x1']),
+                                   ('422', ['-sample', '2x1'])]:
+                for kind, flags in [('progressive', ['-progressive']), ('standard', [])]:
+                    path = TARGET / f'odd-{label}-{kind}.jpg'
+                    subprocess.run([encoder, '-quality', '98', *options, *flags,
+                                    '-outfile', path, source], check=True)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--encoder', type=Path,
                         default=ROOT / '.local' / 'jpeg-3.2.2' / 'bin' / 'cjpeg.exe')
+    parser.add_argument('--variants', action='store_true', help='test additional progressive layouts')
     args = parser.parse_args()
     TARGET.mkdir(exist_ok=True, parents=True)
     png('icon.png', 192, 192)
     png('scroll.png', 1280, 16000)
     png('screen-4k.png', 3840, 2160)
     (TARGET / 'broken.jpg').write_bytes(bytes.fromhex('ffd8ffe000104a4600'))
-    jpeg_pair(args.encoder)
+    jpeg_pair(args.encoder, args.variants)
 
 
 if __name__ == '__main__':

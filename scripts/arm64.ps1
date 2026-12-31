@@ -37,7 +37,7 @@ Copy-Item -LiteralPath "$out\jpeg\lib\jpeg-static.lib" -Destination $out
 $env:PWCORE = (Resolve-Path 'scripts\node_modules\playwright-core').Path
 & node assets/render.cjs --edge --jpeg-bench
 & python -B assets/resource.py --arm64
-& python -B scripts/fixtures.py --encoder "$out\jpeg\bin\cjpeg.exe"
+& python -B scripts/fixtures.py --encoder "$out\jpeg\bin\cjpeg.exe" --variants
 
 # Match the static CRT used by jpeg-static.lib, including its FILE handles.
 $env:CARGO_ENCODED_RUSTFLAGS = @('-Ctarget-feature=+crt-static', '--cfg=windows_slim_errors') -join [char]31

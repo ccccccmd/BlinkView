@@ -100,18 +100,22 @@ unsafe fn run(out: &mut [[Pixel; 4]], src: &[Pixel], groups: &[Group]) {
         let pixels = &src[i..i + 8];
         // SAFETY: the checked slice contains eight contiguous BGRA pixels.
         let table = unsafe { vld1q_u8_x2(pixels.as_ptr().cast()) };
-        let gather = |indices: [u8; 4]| {
-            // Expand pixel indices to four consecutive byte indices per pixel.
-            let lanes = indices.map(|x| u32::from(x) * 0x0404_0404 + 0x0302_0100);
-            // SAFETY: four u32 lanes contain exactly 16 initialized indices.
-            vqtbl2q_u8(table, unsafe { vld1q_u8(lanes.as_ptr().cast()) })
+        // Each byte index names one pixel. Look up the left and right
+        // pixel bases in parallel, then add the BGRA component offsets.
+        let indices = vshl_n_u8::<2>(vcreate_u8(u64::from_le_bytes(g.indices)));
+        let pixels = vcombine_u8(indices, indices);
+        let expand = |order: [u8; 16]| {
+            // SAFETY: the array supplies all 16 table indices.
+            let mask = unsafe { vld1q_u8(order.as_ptr()) };
+            let channels = vreinterpretq_u8_u32(vdupq_n_u32(0x0302_0100));
+            vqtbl2q_u8(table, vaddq_u8(vqtbl1q_u8(pixels, mask), channels))
         };
-        let [l0, l1, r0, r1, l2, l3, r2, r3] = g.indices;
-        let left = gather([l0, l1, l2, l3]);
-        let right = gather([r0, r1, r2, r3]);
-        let weights = g.weights.map(|w| [w; 4]);
-        // SAFETY: the weights array contains four bytes per pixel.
-        let t = unsafe { vld1q_u8(weights.as_ptr().cast()) };
+        let left = expand([0, 0, 0, 0, 1, 1, 1, 1, 4, 4, 4, 4, 5, 5, 5, 5]);
+        let right = expand([2, 2, 2, 2, 3, 3, 3, 3, 6, 6, 6, 6, 7, 7, 7, 7]);
+        let weights = vreinterpretq_u8_u32(vdupq_n_u32(u32::from_le_bytes(g.weights)));
+        let repeat = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3];
+        // SAFETY: repeat contains exactly 16 bytes.
+        let t = vqtbl1q_u8(weights, unsafe { vld1q_u8(repeat.as_ptr()) });
         let blend = |l, r, w| {
             let base = vshlq_n_u16::<8>(vmovl_u8(l));
             let delta = vsubl_u8(r, l);

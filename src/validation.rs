@@ -293,3 +293,25 @@ fn small_view_keeps_exact_jpeg_samples_within_fit_budget() {
         assert!(frame.bitmap.fitted().unwrap().pixels == fitted.bitmap.pixels);
     }
 }
+
+#[cfg(target_arch = "aarch64")]
+#[test]
+fn progressive_bands_match_sequential_pixels_through_the_last_partial_mcu() {
+    for sampling in ["gray", "444", "422"] {
+        let goal = Goal::Fit(Size::new(3001, 2003));
+        let reference = open(&format!("odd-{sampling}-standard.jpg"), goal, 0);
+        let previewed = Cell::new(false);
+        let image = Decoder::default()
+            .decode(
+                &sample(&format!("odd-{sampling}-progressive.jpg")),
+                goal,
+                0,
+                &|| false,
+                &|frame| previewed.set(frame.partial),
+            )
+            .unwrap();
+        assert!(previewed.get());
+        assert_eq!(image.bitmap.size, Size::new(3001, 2003));
+        assert!(image.bitmap.pixels == reference.bitmap.pixels, "{sampling}");
+    }
+}

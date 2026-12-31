@@ -75,10 +75,10 @@ impl Candidate {
         let written = ((n - 1) * index.fit.h as usize).div_ceil(b.size.h as usize) * stride;
         let gap = self.gap.max(written.saturating_sub(offset));
         let end = self.cursor + bytes + 8;
-        // Once verbatim BGRA fits in the remaining room, the last rows
-        // cannot require a fallback, even if rounding consumes the gap.
-        let remaining = (b.size.h as usize - n) * row.len() * 4;
-        let guaranteed = end + remaining + 26 <= self.limit;
+        // If every remaining row fits even at its maximum encoded size,
+        // no fallback can occur and the replay gap is no longer needed.
+        let left = b.size.h as usize - n;
+        let guaranteed = end + remaining_bound(left, row.len()) <= self.limit;
         let too_dense =
             n >= PROBE && (self.cursor + bytes) * b.size.h as usize > self.limit * (n + 8);
         if end > self.limit || (!guaranteed && (end + gap > budget || too_dense)) {
@@ -154,6 +154,18 @@ impl Bitmap {
     }
 }
 
+#[inline(always)]
+fn remaining_bound(rows: usize, width: usize) -> usize {
+    if cfg!(target_arch = "aarch64") {
+        // Eight pixels need a two-byte header and at most 3 x 8 bytes.
+        // Only the tail is verbatim BGRA. The caller already counted the
+        // final eight readable padding bytes in end.
+        rows * (width / 8 * 26 + width % 8 * 4)
+    } else {
+        rows * width * 4 + 26
+    }
+}
+
 // A 2x linear reduction can have four times the fitted pixel count.
 // On ARM64 try a short prefix before rejecting the larger grid. Its row
 // index can point at matching bytes already inside the same fit allocation.
@@ -213,6 +225,29 @@ mod tests {
                 }
                 assert_eq!(row, out);
             }
+        }
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    #[test]
+    fn last_rows_fit_even_with_full_width_channels_and_verbatim_tails() {
+        for width in 8..=33 {
+            let row: Vec<_> = (0..width)
+                .map(|x| {
+                    if x % 2 == 0 {
+                        [0, 128, 0, 255]
+                    } else {
+                        [0, 0, 0, 255]
+                    }
+                })
+                .collect();
+            let mut data = vec![0; remaining_bound(3, width) + 8];
+            let mut cursor = 0;
+            for _ in 0..3 {
+                // SAFETY: NEON is guaranteed on Windows ARM64.
+                cursor += unsafe { encode(&row, &mut data[cursor..]) }.unwrap();
+            }
+            assert_eq!(cursor + 8, data.len());
         }
     }
 

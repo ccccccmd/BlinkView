@@ -164,27 +164,36 @@ static JBLOCKARRAY access_blocks(j_common_ptr c,jvirt_barray_ptr opaque,
     if (count!=p->depth || start%p->depth || (write && s->store->final_pass)) failed(c);
     JDIMENSION band=start/p->depth;
     if (band>=p->bands) failed(c);
-    if (band!=p->active) {
+    /* DC refinement touches one coefficient per block. The AC scans
+     * neither read nor modify that coefficient. Keep their backing store
+     * untouched throughout every DC-only scan, including refinements. */
+    int dc=write ? (s->d.Ss==0 && s->d.Se==0) : s->store->preview;
+    if (band!=p->active || dc!=p->dc_only) {
         if (p->dirty) save_band(c,p);
         p->dirty=0;
         p->active=band;
         size_t len=p->length[band];
         JBLOCKROW blocks=p->rows[0];
         const uint8_t *slot=p->storage+band*p->raw;
-        if (!len) {
-            /* The preview scan is interleaved DC only. */
-            const JCOEF *dc=p->dc+band*p->count;
+        if (dc) {
+            if (!p->dc_only) memset(blocks,0,p->raw);
+            const JCOEF *values=p->dc+band*p->count;
+            for (size_t i=0; i<p->count; ++i) blocks[i][0]=values[i];
+        } else if (!len) {
             memset(blocks,0,p->raw);
-            for (size_t i=0; i<p->count; ++i) blocks[i][0]=dc[i];
         } else if (len==p->raw) {
             memcpy(blocks,slot,len);
         } else if (!unpack_band(slot,len,blocks,p->count)) {
             failed(c);
         }
+        p->dc_only=dc;
     }
-    if (write) {
-        p->dirty=1;
-        p->dc_only=s->store->preview && s->d.input_scan_number==1;
+    if (write) p->dirty=1;
+    if (!write && !dc) {
+        /* Restore DC exactly once for the final inverse DCT. */
+        const JCOEF *values=p->dc+band*p->count;
+        JBLOCKROW blocks=p->rows[0];
+        for (size_t i=0; i<p->count; ++i) blocks[i][0]=values[i];
     }
     return p->rows;
 }

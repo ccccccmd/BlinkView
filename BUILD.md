@@ -61,6 +61,6 @@ python bench/arm64.py $viewer
 python bench/smoke.py $viewer --renderer auto,gdi
 ~~~
 
-[Experimental CI](.github/workflows/arm64.yml) runs only on pushes to `experiment/windows-arm64`. It checks the native process, exercises the viewer with generated images and compares the x64 executable against v1.1.0. Hosted timings are diagnostic. The workflow publishes no packages.
+[Experimental CI](.github/workflows/arm64.yml) runs only on pushes to `experiment/windows-arm64`. It checks the native process, exercises the viewer with generated images and compares the x64 executable against v1.1.0. The job rebuilds the first ARM64 commit on the same runner. It alternates both viewers on a repeating test pattern and a 24 MP crop resampled from the site’s coastal image. Hosted timings are diagnostic. The workflow publishes no packages.
 
-[实验 CI](.github/workflows/arm64.yml) 仅在推送到 `experiment/windows-arm64` 时运行。它检查 ARM64 原生进程，用合成图片测试看图操作，并核对 x64 程序与 v1.1.0 的 SHA-256。共享运行器上的耗时仅供排查问题。实验流程不发布任何安装包或程序。
+[实验 CI](.github/workflows/arm64.yml) 仅在推送到 `experiment/windows-arm64` 时运行。它检查 ARM64 原生进程，用合成图片测试看图操作，并核对 x64 程序与 v1.1.0 的 SHA-256。它在同一台运行器上重新构建初版 ARM64，交替测试重复图案和从官网海岸图片裁切、放大得到的 2400 万像素样本。共享运行器上的耗时仅供排查问题。实验流程不发布任何安装包或程序。

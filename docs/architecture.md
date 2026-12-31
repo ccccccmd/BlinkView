@@ -40,6 +40,16 @@ A folder scan stores one parent path and sorted names. A shared prefix is compar
 
 单目录只存一份父路径和排好序的文件名。排序时跳过相同的前缀，保留完整的连续数字。文件名达到 256 个时，用一段 UTF-8 文本和偏移量保存。只要有一个文件名无法无损转换，就保留所有原始系统字符串。跨目录多选保留完整路径。两类缓存以当前列表的序号为键。切换列表时取消旧任务并清空缓存，排序完成后才允许预取。
 
+### Windows ARM64 experiment · ARM64 实验分支
+
+The [ARM64 decoder](../codec/progressive_arm64.h) keeps one working band per JPEG component. It stores DC values separately. Between AC scans it packs each group of 16 coefficients at its smallest supported width, with a raw fallback for dense bands. The original per-image limit still applies to the uncompressed dimensions. Only the pages needed for each band are committed. Temporary storage belongs to the current decode.
+
+[ARM64 解码器](../codec/progressive_arm64.h) 为每个 JPEG 分量保留一个工作区，单独保存直流系数。相邻扫描之间，每 16 个交流系数按实际范围无损压缩。压缩后更大的数据带直接保存原值。解码前仍按未压缩尺寸检查内存上限，解码时按需提交内存页。解码结束或取消时释放临时存储。
+
+For the first wheel step, the [row index](../src/pixels/rows.rs) may refer to an earlier row only after a full byte comparison. The decoder tries up to twice the fitted width and height within the fitted image budget. If the grid does not fit, it replays the retained rows into the original allocation and requests detail on demand.
+
+为保留第一格放大所需的像素，ARM64 在原有适窗内存预算内尝试保存宽高最多为适窗图两倍的解码结果。[行索引](../src/pixels/rows.rs) 只复用逐字节相同的行。超出预算时，解码器在原缓冲区里还原已经收到的行并生成适窗图，放大时再按需读取细节。
+
 ## Memory · 内存
 
 [Cache](../src/cache.rs) counts pixel bytes. On a miss, make space for the outgoing unrotated frame before decoding its replacement. If the request is cancelled, a distant neighbor may need another decode. Up to 16 neighboring frames and the previous reading region share 16 MiB. Visible thumbnails have a separate 4 MiB allowance. Of that, [GDI filmstrip cells](../src/paint/film.rs) can use up to 256 KiB or 24 entries, whichever limit comes first. Match both the source bitmap ID and destination size. Closing the strip, changing albums or DPI, and idle trimming discard the cells. The current frame, active tile, temporary decoder storage and graphics resources are outside these budgets. A large progressive JPEG can require a substantial coefficient buffer. See [measurements](performance.md).
