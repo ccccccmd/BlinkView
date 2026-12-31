@@ -1,4 +1,4 @@
-# Experimental native build. Run in a fresh PowerShell 7 process on Windows ARM64.
+# Native build. Run in a fresh PowerShell 7 process on Windows ARM64.
 # The MSVC environment and the static CRT flags are local to that process.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -40,7 +40,16 @@ $env:PWCORE = (Resolve-Path 'scripts\node_modules\playwright-core').Path
 & python -B scripts/fixtures.py --encoder "$out\jpeg\bin\cjpeg.exe" --variants
 
 # Match the static CRT used by jpeg-static.lib, including its FILE handles.
-$env:CARGO_ENCODED_RUSTFLAGS = @('-Ctarget-feature=+crt-static', '--cfg=windows_slim_errors') -join [char]31
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+$sysroot = & rustc --print sysroot
+$env:CARGO_ENCODED_RUSTFLAGS = @(
+    '-Ctarget-feature=+crt-static',
+    '-Clink-arg=/Brepro',
+    '--cfg=windows_slim_errors',
+    "--remap-path-prefix=$PWD=/blinkview",
+    "--remap-path-prefix=$sysroot=/rust",
+    "--remap-path-prefix=$cargoHome=/cargo"
+) -join [char]31
 $flags = @('--release', '--locked', '--target', $target)
 & cargo fmt --all -- --check
 & cargo clippy @flags --all-targets -- -D warnings

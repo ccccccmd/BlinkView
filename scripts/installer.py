@@ -9,11 +9,10 @@ import tempfile
 import tomllib
 import zipfile
 
-from package import ROOT, check_image
+from package import ROOT, TARGETS, check_image
 
 SOURCES = Path(__file__).resolve().parent / 'installer'
 VERSION = tomllib.loads((ROOT / 'Cargo.toml').read_text('utf-8'))['package']['version']
-NAME = f'BlinkView-v{VERSION}-win-x64-Setup.exe'
 FIXED = {'BlinkView.exe', 'LICENSE', 'NOTICE', 'THIRD-PARTY.md', 'Guide.txt', '使用说明.txt',
          'licenses/dependencies.txt',
          'licenses/libjpeg-turbo/LICENSE.md', 'licenses/libjpeg-turbo/README.ijg',
@@ -25,7 +24,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def unpack(package, expected, dest):
+def unpack(package, expected, dest, arch='x64'):
     """Only trusted, known filenames may become NSIS directives."""
     if digest(package) != expected.lower():
         raise ValueError('Portable package SHA-256 mismatch')
@@ -49,7 +48,7 @@ def unpack(package, expected, dest):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(z.read(name))
     exe = dest / 'BlinkView.exe'
-    check_image(exe, exe.read_bytes(), VERSION)
+    check_image(exe, exe.read_bytes(), VERSION, arch)
     return sorted(Path(name) for name in names)
 
 
@@ -81,24 +80,28 @@ def compile_setup(package, expected, compiler, out, *, test_id=None):
     if version != 'v3.13':
         raise ValueError(f'Expected NSIS 3.13, found {version}')
     out.mkdir(exist_ok=True, parents=True)
-    output = out / NAME
+    arch = next((a for a in TARGETS if package.name == f'BlinkView-v{VERSION}-win-{a}.zip'), None)
+    if not arch:
+        raise ValueError('Expected a versioned x64 or arm64 portable package')
+    name = f'BlinkView-v{VERSION}-win-{arch}-Setup.exe'
+    output = out / name
     if test_id is not None:
         if not re.fullmatch('[a-f0-9]{32}', test_id):
             raise ValueError('Invalid isolated test identifier')
         output = out / 'TestSetup.exe'
     with tempfile.TemporaryDirectory(prefix='nsis-', dir=out) as folder:
         build = Path(folder)
-        paths = unpack(package, expected, build / 'payload')
+        paths = unpack(package, expected, build / 'payload', arch)
         for f in SOURCES.iterdir():
             if f.suffix in ('.nsi', '.nsh'):
                 (build / f.name).write_text(f.read_text('utf-8'), encoding='utf-8-sig')
         shutil.copyfile(ROOT / 'assets' / 'BlinkView.ico', build / 'BlinkView.ico')
         (build / 'payload.nsh').write_text(payload_script(paths), encoding='utf-8-sig')
-        args = [compiler, '/V2', '/WX', '/NOCONFIG', f'/DVERSION={VERSION}']
+        args = [compiler, '/V2', '/WX', '/NOCONFIG', f'/DVERSION={VERSION}', f'/DARCH={arch}']
         if test_id is not None:
             args.append(f'/DTEST_CASE={test_id}')
         subprocess.run([*args, 'setup.nsi'], cwd=build, check=True)
-        built = build / NAME
+        built = build / name
         if output.exists():
             if digest(output) != digest(built):
                 raise FileExistsError(f'Different existing setup file. Select another --out: {output}')

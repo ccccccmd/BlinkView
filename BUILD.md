@@ -47,7 +47,7 @@ The build downloads Zig 0.14.1, libjpeg-turbo 3.2.2, the Rust 1.101.0 target arc
 
 For the bilingual site and deployment workflow see [Website](docs/website.md). 官网构建与部署见[网站说明](docs/website.md)。
 
-## Windows ARM64 experiment · ARM64 实验分支
+## Windows 11 ARM64 · ARM64 原生构建
 
 Use a clean Windows 11 ARM64 checkout with Visual Studio C++ tools for ARM64, the Windows SDK, Edge, 7-Zip on PATH, PowerShell 7, Python 3.12+, Node.js and rustup. Run the build in its own PowerShell process to keep the MSVC environment separate from x64 builds.
 
@@ -55,12 +55,9 @@ Use a clean Windows 11 ARM64 checkout with Visual Studio C++ tools for ARM64, th
 
 ~~~powershell
 rustup toolchain install 1.101.0-aarch64-pc-windows-msvc --profile minimal --component rustfmt --component clippy
-rustup run 1.101.0-aarch64-pc-windows-msvc pwsh -NoProfile -File scripts/arm64.ps1
-$viewer = 'target/aarch64-pc-windows-msvc/release/BlinkView.exe'
-python bench/arm64.py $viewer
-python bench/smoke.py $viewer --renderer auto,gdi
+rustup run 1.101.0-aarch64-pc-windows-msvc pwsh -NoProfile -File scripts/windows.ps1 -Arm64 -Check
 ~~~
 
-[Experimental CI](.github/workflows/arm64.yml) runs only on pushes to `experiment/windows-arm64`. It checks the native process, exercises the viewer with generated images and compares the x64 executable against v1.1.0. The job rebuilds the first ARM64 commit on the same runner. It alternates both viewers on a repeating test pattern and a 24 MP crop resampled from the site’s coastal image. Hosted timings are diagnostic. The workflow publishes no packages.
+The ARM64 build places the installer, portable ZIP and checksums in `dist/`. Both package names contain `win-arm64`. The [native CI job](.github/workflows/arm64.yml) verifies the executable and running process on Windows 11 Arm. It tests both install scopes, image decoding, zoom, navigation and preferences. See [bench](bench/README.md) for paired performance runs.
 
-[实验 CI](.github/workflows/arm64.yml) 仅在推送到 `experiment/windows-arm64` 时运行。它检查 ARM64 原生进程，用合成图片测试看图操作，并核对 x64 程序与 v1.1.0 的 SHA-256。它在同一台运行器上重新构建初版 ARM64，交替测试重复图案和从官网海岸图片裁切、放大得到的 2400 万像素样本。共享运行器上的耗时仅供排查问题。实验流程不发布任何安装包或程序。
+ARM64 版的安装包、便携包和校验文件都在 `dist/`，两个包的文件名均含 `win-arm64`。[原生 CI](.github/workflows/arm64.yml) 在 Windows 11 ARM64 上核对程序架构和运行进程，并测试两种安装范围、图片解码、缩放、翻图和设置。性能对照方法见 [bench](bench/README.md)。

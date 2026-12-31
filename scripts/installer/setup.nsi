@@ -10,8 +10,8 @@ AllowSkipFiles off
 Name "BlinkView"
 Caption "$(BV_InstallTitle)"
 UninstallCaption "$(BV_RemoveTitle)"
-OutFile "BlinkView-v${VERSION}-win-x64-Setup.exe"
-BrandingText "BlinkView   ·   ${VERSION}   /   x64"
+OutFile "BlinkView-v${VERSION}-win-${ARCH}-Setup.exe"
+BrandingText "BlinkView   ·   ${VERSION}   /   ${ARCH}"
 SetFont /LANG=2052 "Microsoft YaHei UI" 9
 SetFont /LANG=1033 "Segoe UI" 9
 VIProductVersion "${VERSION}.0"

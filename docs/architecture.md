@@ -40,7 +40,7 @@ A folder scan stores one parent path and sorted names. A shared prefix is compar
 
 单目录只存一份父路径和排好序的文件名。排序时跳过相同的前缀，保留完整的连续数字。文件名达到 256 个时，用一段 UTF-8 文本和偏移量保存。只要有一个文件名无法无损转换，就保留所有原始系统字符串。跨目录多选保留完整路径。两类缓存以当前列表的序号为键。切换列表时取消旧任务并清空缓存，排序完成后才允许预取。
 
-### Windows ARM64 experiment · ARM64 实验分支
+### Windows ARM64 · ARM64 原生版
 
 On large opens, [row packing](../src/jpeg/strips/pipeline.rs) can overlap the JPEG reader. Two reusable slots each hold at most 64 KiB. Only initialized bytes enter the queue. The helper exits before the decode returns, including on cancellation. The synchronous path remains available if a slot or a thread cannot be allocated.
 

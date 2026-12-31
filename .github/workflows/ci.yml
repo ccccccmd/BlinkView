@@ -75,6 +75,10 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+  arm64:
+    if: ${{ !inputs.performance }}
+    uses: ./.github/workflows/arm64.yml
+
   site:
     if: ${{ !inputs.performance }}
     name: English and Chinese pages
@@ -103,7 +107,7 @@ jobs:
   draft:
     name: Create release draft
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [windows, site, performance]
+    needs: [windows, arm64, site, performance]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -118,5 +122,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --name BlinkView-windows-x64 --dir dist
+          for arch in x64 arm64; do
+            gh run download "$GITHUB_RUN_ID" --name "BlinkView-windows-$arch" --dir "dist/$arch"
+          done
           python3 scripts/release.py "$GITHUB_REF_NAME" --draft dist

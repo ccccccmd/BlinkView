@@ -1,6 +1,8 @@
 """Publishing must fail closed if any approved byte or release detail changes."""
 from hashlib import sha256
 import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -9,9 +11,8 @@ import release
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
-        self.tag = "v1.1.0"
-        setup, portable = release.packages(self.tag)
-        self.files = {setup: b"installer", portable: b"portable"}
+        self.tag = "v1.2.0"
+        self.files = {name: name.encode() for name in release.packages(self.tag)}
         manifest = "".join(f"{sha256(data).hexdigest()}  {name}\r\n"
                            for name, data in self.files.items()).encode()
         self.files[release.MANIFEST] = manifest
@@ -19,6 +20,26 @@ class ReleaseTests(unittest.TestCase):
 
     def test_exact_windows_manifest(self):
         self.assertEqual(release.verify(self.tag, self.files), self.digest)
+
+    def test_both_native_artifacts_must_be_complete(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for arch in release.ARCHES:
+                source = root / arch
+                source.mkdir()
+                entries = []
+                for name in release.packages(self.tag, (arch,)):
+                    data = self.files[name]
+                    (source / name).write_bytes(data)
+                    entries.append(f"{sha256(data).hexdigest()}  {name}\r\n")
+                (source / release.MANIFEST).write_bytes("".join(entries).encode("ascii"))
+            self.assertEqual(release.assemble(self.tag, root), self.files)
+            for arch in release.ARCHES:
+                name = release.packages(self.tag, (arch,))[1]
+                (root / arch / name).unlink()
+                with self.assertRaises(ValueError):
+                    release.assemble(self.tag, root)
+                (root / arch / name).write_bytes(self.files[name])
 
     def test_missing_extra_and_changed_files(self):
         for files in [dict(self.files, extra=b"test"), {},

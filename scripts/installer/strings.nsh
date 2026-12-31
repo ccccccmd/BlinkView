@@ -10,11 +10,17 @@ LangString BV_UninstallInfo 2052 "将移除 BlinkView 程序、安装时创建�
 LangString BV_Busy 1033 "Another BlinkView setup is running. Try again after it finishes."
 LangString BV_Busy 2052 "已有安装或卸载任务正在进行。请稍后重试。"
 
+!if "${ARCH}" == "arm64"
+LangString BV_NeedARM64 1033 "This package requires Windows 11 on ARM64."
+LangString BV_NeedARM64 2052 "此安装包需要 ARM64 版 Windows 11。"
+!else
 LangString BV_NeedX64 1033 "This package requires Windows x64."
 LangString BV_NeedX64 2052 "此版本需要 x64 版 Windows。"
 
 LangString BV_NeedWindows 1033 "This installer requires Windows 10 or later."
 LangString BV_NeedWindows 2052 "请在 Windows 10 或更高版本上运行安装程序。"
+
+!endif
 
 LangString BV_Conflict 1033 "An existing folder or installation uses this location. Check $INSTDIR before you try again."
 LangString BV_Conflict 2052 "已有其他目录占用安装位置。请先检查 $INSTDIR，安装程序不会覆盖其中的文件。"
