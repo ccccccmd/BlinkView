@@ -1,0 +1,59 @@
+"""Hosted benchmark checks that need neither Windows nor a GPU."""
+import csv
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+import ci
+
+
+class HostedChecks(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.out = Path(tmp.name)
+        self.meta = dict(mode='quick', arch='x64', reference='v1.1.0', revision='test',
+                         binaries=dict(base='abc', candidate='abc'), zoom_runs=5,
+                         samples={p: p for p in ci.PHOTOS})
+        self.rows = [dict(label=label, run=i, sample=name, sha256=name, gpu=0,
+                          desktop='isolated', width=900, height=600, first_ms=i, full_ms=i + 1,
+                          stable_ms=i, stable_from_first=1, private_mib=5, peak_mib=10,
+                          working_mib=6, settled=1)
+                     for name in ci.PHOTOS for label in ci.LABELS for i in range(1, 6)]
+        self.write('memory', self.rows)
+        for photo in ci.PHOTOS:
+            for suffix in ('zoom', 'memory'):
+                self.write(photo + '-' + suffix, [r for r in self.rows if r['sample'] == photo])
+
+    def write(self, name, rows):
+        with (self.out / (name + '.csv')).open('w', newline='', encoding='utf8') as f:
+            writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+
+    def test_identity_and_first_paint_counts(self):
+        text = ci.report(self.out, self.meta)
+        self.assertIn('Identical executables', text)
+        self.assertIn('5/5 | 5/5', text)
+        self.assertIn('first_ms | 3.000 | 3.000', text)
+        self.assertNotIn('P95', text)
+
+    def test_checks_zoom_against_startup(self):
+        rows = [r for r in self.rows if r['sample'] == ci.PHOTOS[0]]
+        for field, value in [('width', 901), ('sha256', 'changed'), ('stable_ms', 0)]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.write(ci.PHOTOS[0] + '-zoom', [dict(r, **{field: value}) for r in rows])
+                ci.report(self.out, self.meta)
+
+    def test_fail_on_incomplete_settled_data(self):
+        self.write('memory', self.rows[:-1])
+        with self.assertRaises(ValueError):
+            ci.report(self.out, self.meta)
+
+    def test_keyboard_requires_all_rounds(self):
+        rows = [dict(label=k, sample=s, round=i, first_ms=5, desktop='isolated', gpu='0')
+                for k in ci.LABELS for s in ci.KEYS for i in range(1, 5)
+                for _ in range(1 if s in ('reader', 'next') else 8)]
+        self.assertEqual(ci.keyboard(rows)['rotate']['base'], 5)
+        with self.assertRaises(ValueError):
+            ci.keyboard(rows[1:])

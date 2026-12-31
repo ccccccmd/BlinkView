@@ -97,6 +97,7 @@ def main():
                 if not i:
                     continue
                 row.update(label=label, run=i, sample=args.image.name,
+                           sha256=hashlib.sha256(args.image.read_bytes()).hexdigest(),
                            desktop='isolated' if Window.desktop else 'offscreen')
                 if not rows:
                     writer = csv.DictWriter(f, fieldnames=list(row))
