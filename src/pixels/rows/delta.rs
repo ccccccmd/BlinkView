@@ -14,15 +14,30 @@ pub(super) fn available() -> bool {
 pub(super) const BLOCK_BYTES: usize = 25;
 const COLOR: [usize; 5] = [0, 2, 3, 4, 8];
 
-fn color_index(value: u64) -> usize {
-    match width(value) {
-        0 => 0,
-        1 | 2 => 1,
-        3 => 2,
-        4 => 3,
-        _ => 4,
+// The maximum unsigned delta of a plane determines its bit width.
+// Map the three maxima to their layout digits, without a branch per color.
+const fn byte_widths(color: bool) -> [u8; 256] {
+    let mut lut = [0; 256];
+    let mut i = 0;
+    while i < 256 {
+        let bits = 8 - (i as u8).leading_zeros() as u8;
+        lut[i] = if color {
+            match bits {
+                0 => 0,
+                1 | 2 => 1,
+                3 => 2,
+                4 => 3,
+                _ => 4,
+            }
+        } else {
+            bits
+        };
+        i += 1;
     }
+    lut
 }
+static CHROMA: [u8; 256] = byte_widths(true);
+static GREEN: [u8; 256] = byte_widths(false);
 
 #[derive(Clone, Copy)]
 struct Layout {
@@ -72,13 +87,6 @@ const fn mask(bits: usize) -> u64 {
     ((1u64 << bits) - 1) * ONES
 }
 
-fn width(x: u64) -> usize {
-    let x = x | (x >> 32);
-    let x = x | (x >> 16);
-    let byte = (x | (x >> 8)) as u8;
-    (8 - byte.leading_zeros()) as usize
-}
-
 // A tail shorter than one block is a verbatim BGRA suffix. Eight padding
 // bytes at the end of each allocation allow full-word loads on short planes.
 #[target_feature(enable = "ssse3,bmi2")]
@@ -101,6 +109,11 @@ pub(super) unsafe fn encode(src: &[[u8; 4]], dst: &mut [u8]) -> Option<usize> {
         let lo = zig(_mm_sub_epi8(a, _mm_alignr_epi8::<12>(a, prev)));
         let hi = zig(_mm_sub_epi8(b, _mm_alignr_epi8::<12>(b, a)));
         prev = b;
+        // Reduce eight BGRA deltas to one maximum per channel.
+        let m = _mm_max_epu8(lo, hi);
+        let m = _mm_max_epu8(m, _mm_srli_si128::<8>(m));
+        let m = _mm_max_epu8(m, _mm_srli_si128::<4>(m));
+        let [mb, mg, mr, _] = _mm_cvtsi128_si32(m).to_le_bytes();
         let collect = _mm_setr_epi8(0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, -1, -1, -1, -1);
         let lo = _mm_shuffle_epi8(lo, collect);
         let hi = _mm_shuffle_epi8(hi, collect);
@@ -109,16 +122,23 @@ pub(super) unsafe fn encode(src: &[[u8; 4]], dst: &mut [u8]) -> Option<usize> {
         let b = _mm_cvtsi128_si64(bg) as u64;
         let g = _mm_cvtsi128_si64(_mm_srli_si128::<8>(bg)) as u64;
         let r = _mm_cvtsi128_si64(red) as u64;
-        let ng = width(g);
-        let ib = color_index(b);
-        let ir = color_index(r);
-        *tag = (ib + 5 * ir + 25 * ng) as u8;
-        let (nb, nr) = (COLOR[ib], COLOR[ir]);
-        // Writes overlap only in unused high bytes of the preceding word.
-        for (start, x, bits) in [(0, b, nb), (nb, g, ng), (nb + ng, r, nr)] {
-            buf[start..start + 8].copy_from_slice(&_pext_u64(x, mask(bits)).to_le_bytes());
+        let ng = GREEN[mg as usize] as usize;
+        let ib = CHROMA[mb as usize] as usize;
+        let ir = CHROMA[mr as usize] as usize;
+        let code = (ib + 5 * ir + 25 * ng) as u8;
+        *tag = code;
+        // The last write can span at most 16 + 8 bytes. Later
+        // stores overwrite only the unused high bytes of earlier words.
+        let layout = &LAYOUT[code as usize];
+        for (start, x, bits) in [
+            (0, b, layout.b),
+            (layout.green_at, g, layout.g),
+            (layout.red_at, r, layout.r),
+        ] {
+            let i = start as usize;
+            buf[i..i + 8].copy_from_slice(&_pext_u64(x, bits).to_le_bytes());
         }
-        n += nb + ng + nr;
+        n += layout.bytes as usize;
     }
     let bytes = tail.as_flattened();
     dst.get_mut(n..n + bytes.len())?.copy_from_slice(bytes);
