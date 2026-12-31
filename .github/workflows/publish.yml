@@ -5,11 +5,11 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Reviewed annotated tag, for example v1.1.0
+        description: Reviewed annotated tag, for example v1.2.0
         type: string
         required: true
       manifest_sha256:
-        description: SHA-256 of SHA256SUMS.txt from the independent Windows build
+        description: SHA-256 of SHA256SUMS.txt from both independently checked Windows builds
         type: string
         required: true
 
@@ -33,7 +33,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check the tag, notes and all three downloads before publishing
+      - name: Check the tag, notes and all five downloads before publishing
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}

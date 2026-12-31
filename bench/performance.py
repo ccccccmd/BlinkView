@@ -13,7 +13,7 @@ SAMPLES = ('icon.png', 'lake-24MP-seq.jpg', 'lake-24MP.jpg', 'scroll.png',
            'road.webp', 'screen-4k.png')
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--baseline', action='append', required=True, help='label=path')
     parser.add_argument('--candidate', required=True, help='label=path')
@@ -26,7 +26,7 @@ def main():
     parser.add_argument('--stress-runs', type=int, default=5)
     parser.add_argument('--offscreen-stress', action='store_true',
                         help='reproduce the legacy offscreen directory benchmark')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if min(args.runs, args.motion_runs, args.memory_runs, args.stress_runs) < 5:
         parser.error('each measurement needs at least five rounds')
     builds = [*args.baseline, args.candidate]

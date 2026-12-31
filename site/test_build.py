@@ -74,7 +74,8 @@ class Website(unittest.TestCase):
         empty = release("v2.2.0")
         empty["assets"][0]["size"] = 0
         releases = [broken, empty, release("v3.0.0", prerelease=True),
-                    release("v4.0.0", draft=True), release("v5.0.0-beta"), release("v1.0.0/../bad")]
+                    release("v4.0.0", draft=True), release("v5.0.0", tag_name="v5.0.0-beta"),
+                    release("v1.0.0", tag_name="v1.0.0/../bad")]
         for page in self.pages(releases):
             self.assertNotIn("/releases/download/", page)
             self.assertIn("blob/main/BUILD.md", page)
@@ -114,10 +115,31 @@ class Website(unittest.TestCase):
                 self.assertNotIn("/releases/download/v1.0.4/", page)
                 self.assertIn("/releases/download/v1.0.3/SHA256SUMS.txt", page)
 
+    def test_dual_architecture_downloads(self):
+        version = "v1.2.0"
+        legacy = release("v1.1.0")
+        self.assertEqual(len(build.files(version)), 4)
+        for missing in range(5):
+            candidate = release(version)
+            del candidate["assets"][missing]
+            for page in self.pages([candidate, legacy]):
+                self.assertIn("/releases/download/v1.1.0/", page)
+                self.assertNotIn("/releases/download/v1.2.0/", page)
+                self.assertNotIn("-win-arm64", page)
+        for page in self.pages([release(version)]):
+            for name in build.files(version):
+                expected = 2 if name.endswith("-Setup.exe") else 1
+                self.assertEqual(page.count(f'/releases/download/{version}/{name}"'), expected)
+            hero, footer = page.split('<footer id="install"', 1)
+            for arch in ("x64", "arm64"):
+                self.assertIn(f"win-{arch}-Setup.exe", hero)
+                self.assertIn(f"win-{arch}-Setup.exe", footer)
+                self.assertIn(f"win-{arch}.zip", footer)
+
     def test_versioned_manifest_and_no_downgrade(self):
         stable = release("v2.0.0")
         name = "BlinkView-v2.0.0-SHA256SUMS.txt"
-        stable["assets"][2]["name"] = name
+        stable["assets"][-1]["name"] = name
         for page in self.pages([release("v1.99.999"), stable, release("v2.1.0", draft=True)]):
             self.assertIn("/releases/download/v2.0.0/" + name, page)
             self.assertNotIn("/releases/download/v2.1.0/", page)

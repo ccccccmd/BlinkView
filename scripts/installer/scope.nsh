@@ -34,12 +34,19 @@
 
 Function .onInit
   !insertmacro Prepare
-  ${IfNot} ${IsNativeAMD64}
-    !insertmacro Stop "$(BV_NeedX64)"
-  ${EndIf}
-  ${IfNot} ${AtLeastWin10}
-    !insertmacro Stop "$(BV_NeedWindows)"
-  ${EndIf}
+  !if "${ARCH}" == "arm64"
+    ${IfNot} ${IsNativeARM64}
+    ${OrIfNot} ${AtLeastWin11}
+      !insertmacro Stop "$(BV_NeedARM64)"
+    ${EndIf}
+  !else
+    ${IfNot} ${IsNativeAMD64}
+      !insertmacro Stop "$(BV_NeedX64)"
+    ${EndIf}
+    ${IfNot} ${AtLeastWin10}
+      !insertmacro Stop "$(BV_NeedWindows)"
+    ${EndIf}
+  !endif
   !insertmacro UseScope all
   ReadRegStr $MachinePath SHCTX "${ARP}" "InstallLocation"
   !insertmacro UseScope current

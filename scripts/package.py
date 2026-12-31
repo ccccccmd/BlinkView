@@ -1,4 +1,4 @@
-"""Assemble the portable x64 package offline from the tested executable and notices."""
+"""Assemble the portable Windows package offline from the tested executable and notices."""
 import argparse
 import ctypes
 from ctypes import wintypes as win
@@ -17,16 +17,20 @@ ROOT = Path(__file__).resolve().parents[1]
 RUST_NOTICES = ('LICENSE-MIT', 'LICENSE-APACHE', 'COPYRIGHT')
 
 
-def check_image(path, data, version):
-    """Require an AMD64 Windows GUI executable stamped with the Cargo version."""
+TARGETS = {'x64': ('x86_64-pc-windows-gnu', 0x8664), 'arm64': ('aarch64-pc-windows-msvc', 0xaa64)}
+
+
+def check_image(path, data, version, arch='x64'):
+    """Require the intended Windows GUI executable stamped with the Cargo version."""
     normalized = data.lower().replace(b'\\', b'/')
     if b':/users/' in normalized or ':/users/'.encode('utf-16le') in normalized:
         raise ValueError('Local profile path in executable. Rebuild with scripts/reproduce.ps1.')
     pe = struct.unpack_from('<I', data, 60)[0]
-    if (data[:2] != b'MZ' or data[pe:pe+6] != b'PE\0\0\x64\x86'
+    if (data[:2] != b'MZ' or data[pe:pe+4] != b'PE\0\0'
+            or struct.unpack_from('<H', data, pe+4)[0] != TARGETS[arch][1]
             or struct.unpack_from('<H', data, pe+24)[0] != 0x20b
             or struct.unpack_from('<H', data, pe+24+68)[0] != 2):
-        raise ValueError('Expected a Windows x64 GUI executable')
+        raise ValueError(f'Expected a Windows {arch} GUI executable')
     dll = ctypes.WinDLL('version')
     name = str(path.resolve())
     size = dll.GetFileVersionInfoSizeW(name, None)
@@ -43,7 +47,7 @@ def check_image(path, data, version):
         raise ValueError(f'File version does not match Cargo {version}')
 
 
-def rust_notices(source):
+def rust_notices(source, arch='x64'):
     if source.is_dir():
         return {key: (source/key).read_bytes() for key in RUST_NOTICES}
     parts = {}
@@ -53,7 +57,7 @@ def rust_notices(source):
             directory, sep, key = member.name.partition('/')
             if (member.isfile() and sep and key in RUST_NOTICES
                     and directory.startswith('rust-std-')
-                    and directory.endswith('-x86_64-pc-windows-gnu')):
+                    and directory.endswith('-' + TARGETS[arch][0])):
                 parts[key] = archive.extractfile(member).read()
     if parts.keys() != set(RUST_NOTICES):
         raise ValueError('Incomplete Rust standard library notices')
@@ -130,15 +134,16 @@ def guide(filename, version):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--arch', choices=TARGETS, default='x64')
     parser.add_argument('--exe', type=Path, required=True)
     parser.add_argument('--rust-notices', type=Path, required=True)
     parser.add_argument('--out', type=Path, default=ROOT/'dist')
     args = parser.parse_args()
     version = tomllib.loads((ROOT/'Cargo.toml').read_text('utf-8'))['package']['version']
     data = args.exe.read_bytes()
-    check_image(args.exe, data, version)
+    check_image(args.exe, data, version, args.arch)
     files = dependency_files()
-    files.update({'licenses/rust/'+k: v for k, v in rust_notices(args.rust_notices).items()})
+    files.update({'licenses/rust/'+k: v for k, v in rust_notices(args.rust_notices, args.arch).items()})
     files['BlinkView.exe'] = data
     for name in ('LICENSE', 'NOTICE', 'THIRD-PARTY.md'):
         files[name] = (ROOT / name).read_text('utf-8').encode('utf-8')
@@ -146,7 +151,7 @@ def main():
     files['使用说明.txt'] = guide('README.zh-CN.md', version)
     result = make_zip(files)
     args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out/f'BlinkView-v{version}-win-x64.zip'
+    path = args.out/f'BlinkView-v{version}-win-{args.arch}.zip'
     if path.exists() and path.read_bytes() != result:
         raise FileExistsError(f'Release exists with different bytes. Choose another --out: {path}')
     if not path.exists():

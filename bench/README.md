@@ -32,11 +32,33 @@ To alternate two builds on one directory, use the same 20 MiB cache budget in bo
 python bench/stress.py $exe --desktop --baseline path/to/BlinkView-v1.1.0.exe --runs 3
 ~~~
 
+## GitHub Actions · 双架构压测
+
+A push to `experiment/performance-ci` runs a quick comparison on x64 and native ARM64. In **CI → Run workflow**, select this branch and enable the full performance comparison. The CLI equivalent is below. A version tag on a revision containing this workflow requires a completed full run before the draft job can start.
+
+推送到 `experiment/performance-ci` 会自动快测。完整压测可在 **CI → Run workflow** 选择该分支并勾选性能测试，也可使用下面的命令。含本工作流的版本标签在创建发布草稿前需要完成全量压测。
+
+~~~sh
+gh workflow run ci.yml --ref experiment/performance-ci -f performance=true
+~~~
+
+- **x64** downloads the [v1.1.0 portable release](https://github.com/ccccccmd/BlinkView/releases/tag/v1.1.0) and checks both SHA-256 hashes. Identical executables provide a control for runner noise. **ARM64** uses the first native build at `375c89c70a22`. Compare within one job only. Both programs use the same images, viewport and renderer.
+- **Quick** measures three 24 MP JPEGs in five rounds. **Full** adds PNG and WebP, uses 25 fresh processes per image for P50/P95, and includes motion, keyboard and directory stress. Files are warmed. The coast photo is enlarged from the site's WebP. One wheel step records the first and last visibly changed paint from sampled scanlines. Memory is measured separately without external paints.
+- The job summary shows both measurements and relative changes. Raw CSV and JSON files expire after seven days. Failed validation, a cache or handle limit violation, or a failed build stops the job. Timing and memory shifts on hosted machines are warnings. Review them on a fixed machine before publishing.
+
+x64 直接下载 v1.1.0 便携版并校验压缩包和程序。两份程序完全相同时，差异用来估计环境波动。ARM64 以首个原生实验提交 `375c89c70a22` 为基准。只看同一任务内的配对差值，两种架构使用不同机器。
+
+快测覆盖三张 2400 万像素 JPEG，每项五轮。全量增加 PNG、WebP、交互与目录压力测试，每张图用 25 个新进程测启动分位数，文件已有缓存。海岸样图由官网照片放大生成。单格放大分别记录首帧和采样像素稳定的时间，内存另测。完整数据以 CSV 和 JSON 保留七天。构建、采样校验、缓存或句柄上限检查失败会中止任务。共享机器上的耗时与内存差异会提示复核，发布前需在固定环境复测。
+
+On manual runs the ARM64 runner also compares JPEGs against the previous low-memory decoder at `3f0f90bbe02c`. This pair runs separately after the main suite. It includes a lossless progressive transcode of the coastal JPEG. Use the candidate measured in each pair when calculating changes.
+
+手动全量测试还会在同一台 ARM64 运行器上，以此前的低内存版本 `3f0f90bbe02c` 单独复测 JPEG，额外覆盖海岸照片无损转为渐进式编码后的表现。两组独立交错测量，分别使用各自的候选数据计算差值。
+
 ## Regression checks · 多版本回归检查
 
-Run this locally with previously built executables. Work on the same computer and keep the monitor settings fixed. Each metric uses the lowest value across all reference builds in this run. A fresh output directory keeps prior results intact. GitHub CI tests the comparison logic without relying on timing from a shared runner.
+Run this locally with previously built executables. Work on the same computer and keep the monitor settings fixed. Each metric uses the lowest value across all reference builds in this run. A fresh output directory keeps prior results intact.
 
-使用历史版本和当前候选版，在同一台电脑交错运行。每项指标分别按本轮所有历史版本的最佳成绩比较。输出写入新的目录，保留上次结果。CI 只测试比较逻辑，实际时延在固定的 Windows 交互环境测量。
+使用历史版本和当前候选版，在同一台电脑交错运行。每项指标分别按本轮所有历史版本的最佳成绩比较。输出写入新的目录，保留上次结果。
 
 ~~~powershell
 python bench/performance.py --baseline stable=path/to/1.1.0.exe --candidate next=target/release/BlinkView.exe --out bench/out/run-01

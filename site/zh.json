@@ -1,6 +1,6 @@
 {
   "title": "适用于 Windows 10 和 11 的图片查看器",
-  "description": "用 BlinkView 翻看照片、放大细节、适宽阅读长截图。免费开源，面向 Windows 10 和 11（x64），目前仅在 Windows 11 上实测。",
+  "description": "用 BlinkView 翻看照片、放大细节、适宽阅读长截图。免费开源，原生支持 Windows 11 x64 和 ARM64。Windows 10 仅限 x64，尚未实测。",
   "skip": "跳到正文",
   "navigation": "主导航",
   "features": "看图功能",
@@ -10,6 +10,8 @@
   "headline": "轻巧的 Windows 图片查看器",
   "lead": "滚轮默认缩放。习惯用滚轮翻照片？按 S 就能改。",
   "action": "下载 Windows 版",
+  "get_x64": "下载 x64 版",
+  "get_arm": "ARM64 版",
   "portable": "下载便携版",
   "build": "从源码构建",
   "guide": "阅读使用指南",
@@ -68,7 +70,7 @@
     "小图"
   ],
   "start": "选择安装方式",
-  "compatibility": "已在 Windows 11 x64 上实测。Windows 10 x64 需 1607 或更高版本，尚未实测。",
+  "compatibility": "英特尔和 AMD 电脑选 x64，搭载 ARM 处理器的 Windows 11 电脑选 ARM64。两版均已在 Windows 11 上实测。Windows 10 x64 需 1607 或更高版本，尚未实测。",
   "installer": "Windows 安装版",
   "setup_note": "默认只为当前用户安装。为所有用户安装需要管理员权限。升级时请先关闭 BlinkView，沿用原来的安装范围和目录。",
   "zip": "便携版",

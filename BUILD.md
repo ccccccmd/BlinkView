@@ -46,3 +46,18 @@ The build downloads Zig 0.14.1, libjpeg-turbo 3.2.2, the Rust 1.101.0 target arc
 构建脚本固定时间戳，映射本机路径，并将三个 Windows 导入库放在构建目录下，以免 Rust 安装路径改变链接顺序。可用 `-ExpectedSha256` 对照已知版本核验程序。
 
 For the bilingual site and deployment workflow see [Website](docs/website.md). 官网构建与部署见[网站说明](docs/website.md)。
+
+## Windows 11 ARM64 · ARM64 原生构建
+
+Use a clean Windows 11 ARM64 checkout with Visual Studio C++ tools for ARM64, the Windows SDK, Edge, 7-Zip on PATH, PowerShell 7, Python 3.12+, Node.js and rustup. Run the build in its own PowerShell process to keep the MSVC environment separate from x64 builds.
+
+请在 Windows 11 ARM64 上用干净的源码目录构建。需要 Visual Studio ARM64 C++ 工具、Windows SDK、Edge、可从命令行调用的 7-Zip、PowerShell 7、Python 3.12 及以上版本、Node.js 和 rustup。用独立的 PowerShell 进程运行脚本，避免影响 x64 工具链。
+
+~~~powershell
+rustup toolchain install 1.101.0-aarch64-pc-windows-msvc --profile minimal --component rustfmt --component clippy
+rustup run 1.101.0-aarch64-pc-windows-msvc pwsh -NoProfile -File scripts/windows.ps1 -Arm64 -Check
+~~~
+
+The ARM64 build places the installer, portable ZIP and checksums in `dist/`. Both package names contain `win-arm64`. The [native CI job](.github/workflows/arm64.yml) verifies the executable and running process on Windows 11 Arm. It tests both install scopes, image decoding, zoom, navigation and preferences. See [bench](bench/README.md) for paired performance runs.
+
+ARM64 版的安装包、便携包和校验文件都在 `dist/`，两个包的文件名均含 `win-arm64`。[原生 CI](.github/workflows/arm64.yml) 在 Windows 11 ARM64 上核对程序架构和运行进程，并测试两种安装范围、图片解码、缩放、翻图和设置。性能对照方法见 [bench](bench/README.md)。

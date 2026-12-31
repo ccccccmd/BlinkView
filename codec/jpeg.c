@@ -36,7 +36,13 @@ static void failed(j_common_ptr c) {
     struct Session *s=(struct Session *)c;
     longjmp(s->abort, 1);
 }
+#if defined(_M_ARM64)
+#include <io.h>
+#include <stdlib.h>
+#include "progressive_arm64.h"
+#else
 #include "progressive.h"
+#endif
 
 static void quiet(j_common_ptr c,int level){
     if (level < 0) {
@@ -76,7 +82,12 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
     jpeg_create_decompress(d);
     progress.progress_monitor=visit;
     d->progress=&progress;
+#if defined(_M_ARM64)
+    if (r->preview) scan_source(s,file);
+    else file_source(d,file);
+#else
     jpeg_stdio_src(d,file);
+#endif
     if (jpeg_read_header(d,TRUE)!=JPEG_HEADER_OK) return 1;
     if (d->image_width!=r->iw || d->image_height!=r->ih ||
         d->data_precision!=8 || d->num_components>3 ||
@@ -111,9 +122,30 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
         if (status) return status;
         if (s->check(s->context,1)) return 2;
         s->store->preview=0;
+#if defined(_M_ARM64)
+        if (start_scans(s)) {
+            /* The DC-only pass has consumed scan 1. Reading output 1
+             * again leaves the primary input cursor at scan 2. The
+             * virtual planes now supply all refinements band by band. */
+            if (!jpeg_finish_output(d) || d->input_scan_number!=2 ||
+                !jpeg_start_output(d,1)) return 1;
+            s->store->final_pass=1;
+            status=rows(s,dst,r->w,r->h);
+            if (status) return status;
+            if (s->store->scans->next!=d->total_iMCU_rows ||
+                !jpeg_finish_output(d) || s->err.num_warnings) return 1;
+            return 0;
+        }
+#endif
         if (!jpeg_finish_output(d)) return 1;
         unsigned count=0;
         while(!jpeg_input_complete(d)) {
+#if defined(_M_ARM64)
+            if (last_ac_scan(s)) {
+                s->store->stream=1;
+                break;
+            }
+#endif
             if (jpeg_consume_input(d)==JPEG_SUSPENDED || d->input_scan_number>128) return 1;
             if ((++count&31)==0 && s->check(s->context,0)) return 2;
         }
@@ -131,6 +163,10 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
     int status=rows(s,dst,r->w,r->h);
     if (status) return status;
     if (r->preview && !jpeg_finish_output(d)) return 1;
+#if defined(_M_ARM64)
+    /* A further scan after full precision is a malformed progression. */
+    if (s->store->stream && !jpeg_input_complete(d)) return 1;
+#endif
     /* Do not scan to the end of a sequential file when only a tile was needed. */
     if (r->y+r->h==d->output_height && !jpeg_finish_decompress(d)) return 1;
     if (s->err.num_warnings && r->x==0 && r->y==0 && r->h==d->output_height) return 1;
@@ -143,8 +179,12 @@ int bv_jpeg(const wchar_t *path,const struct Request *r,uint8_t *dst,
         (!strip && len!=(size_t)r->w*r->h*4)) return 1;
     FILE *f=_wfopen(path,L"rb");
     if (!f) return 1;
+#if defined(_M_ARM64)
+    setvbuf(f,NULL,_IONBF,0);
+#else
     /* Amortize the codec's small source requests on regular files. */
     setvbuf(f,NULL,_IOFBF,65536);
+#endif
     struct Session s={0};
     struct BlockStore store={0};
     s.store=&store;

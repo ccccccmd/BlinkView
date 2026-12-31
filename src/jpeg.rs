@@ -4,7 +4,7 @@ use crate::geometry::{Area, Orient, Size};
 use crate::pixels::{Bitmap, DISPLAY_PIXELS, Failure, Frame, Goal, Result};
 use core::ffi::{c_int, c_void};
 mod strips;
-use strips::Strips;
+use strips::Feed as Strips;
 
 #[repr(C)]
 struct Request {

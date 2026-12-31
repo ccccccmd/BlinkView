@@ -72,8 +72,10 @@ def gallery(titles, base):
 
 
 def files(tag):
-    prefix = f"BlinkView-{tag}-win-x64"
-    return [prefix + "-Setup.exe", prefix + ".zip"]
+    version = tuple(map(int, tag[1:].split(".")))
+    arches = ("x64", "arm64") if version >= (1, 2, 0) else ("x64",)
+    return [f"BlinkView-{tag}-win-{arch}{suffix}"
+            for arch in arches for suffix in ("-Setup.exe", ".zip")]
 
 
 def manifests(tag):
@@ -178,13 +180,23 @@ def render(out, repository, code, tag, assets, local=False, site_url=""):
         explanations=escape("|".join(data["explanations"])),
         unit=data["units"][0], units="|".join(data["units"]),
         social=(escape(site_url.rstrip("/")) + "/" if site_url else base) + f"media/summit-{code}.webp",
-        hash_link="",
+        hash_link="", arm_setup="", arm_zip="",
     )
     if tag:
         prefix = base + "../" if local else f"{repo}/releases/download/{tag}/"
-        setup, portable = files(tag)
+        setup, portable, *arm = files(tag)
         data.update(download_link=prefix + setup, portable_link=prefix + portable, action_icon="windows",
                     info=f'{tag} · {PLATFORM} · {data["free"]}')
+        if arm:
+            arm_setup, arm_zip = arm
+
+            def extra(name, label):
+                return f'<a class="btn btn--secondary" href="{prefix}{name}">{label}</a>'
+
+            data.update(action=data["get_x64"], portable=data["portable"] + " · x64",
+                        alternative=data["get_arm"], alternative_link=prefix + arm_setup,
+                        arm_setup=extra(arm_setup, data["get_arm"]), arm_zip=extra(arm_zip, "ARM64 ZIP"),
+                        info=f'{tag} · Windows · <a href="#install">{data["portable"]} ↓</a>')
         for name in manifests(tag):
             if name in assets:
                 data["hash_link"] = f'<a href="{prefix}{name}">{data["hash"]}</a>'
@@ -193,6 +205,8 @@ def render(out, repository, code, tag, assets, local=False, site_url=""):
         data.update(download_link=tree + "BUILD.md", portable_link=manual, action_icon="out",
                     action=data["build"], portable=data["guide"],
                     info=f'{PLATFORM} · {data["availability"]}')
+    data.setdefault("alternative", data["portable"])
+    data.setdefault("alternative_link", data["portable_link"])
     text = Template((SITE / "index.html").read_text("utf-8")).substitute(data)
     (page / "index.html").write_text(text, "utf-8", newline="\n")
 
@@ -206,7 +220,7 @@ def build(out, repository, releases, local=False, site_url=""):
     if local:
         assets = {p.name for p in out.parent.iterdir() if p.is_file() and p.stat().st_size}
         if not assets.issuperset(files(VERSION)):
-            raise FileNotFoundError("Place both Windows packages next to the site directory")
+            raise FileNotFoundError("Place all Windows packages next to the site directory")
         tag = VERSION
     else:
         tag, assets = release_assets(releases)

@@ -70,6 +70,11 @@ jobs:
           for page in dist/site/index.html dist/site/zh-CN/index.html; do
             if [[ -n "$EXPECTED_TAG" ]]; then
               grep -Fq "/releases/download/$EXPECTED_TAG/SHA256SUMS.txt" "$page"
+              for arch in x64 arm64; do
+                prefix="/releases/download/$EXPECTED_TAG/BlinkView-$EXPECTED_TAG-win-$arch"
+                grep -Fq "$prefix-Setup.exe" "$page"
+                grep -Fq "$prefix.zip" "$page"
+              done
             elif [[ "$GITHUB_EVENT_NAME" == push ]] && grep -Fq '/releases/download/' "$page" && ! grep -Fq "/releases/download/$tag/" "$page"; then
               echo "Keeping the current site until $tag is public."
               exit 0

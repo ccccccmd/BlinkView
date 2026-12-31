@@ -11,15 +11,18 @@ import tomllib
 MANIFEST = "SHA256SUMS.txt"
 
 
-def packages(tag):
-    prefix = f"BlinkView-{tag}-win-x64"
-    return (prefix + "-Setup.exe", prefix + ".zip")
+ARCHES = ("x64", "arm64")
 
 
-def verify(tag, files, approved=None):
-    names = packages(tag)
+def packages(tag, arches=ARCHES):
+    return tuple(f"BlinkView-{tag}-win-{arch}{suffix}"
+                 for arch in arches for suffix in ("-Setup.exe", ".zip"))
+
+
+def verify(tag, files, approved=None, *, arches=ARCHES):
+    names = packages(tag, arches)
     if set(files) != {*names, MANIFEST} or not all(files.values()):
-        raise ValueError("Expected exactly the installer, ZIP and manifest")
+        raise ValueError("Missing, unexpected or empty release file")
     manifest = files[MANIFEST]
     digest = sha256(manifest).hexdigest()
     if approved is not None and approved != digest:
@@ -28,6 +31,22 @@ def verify(tag, files, approved=None):
     if manifest.decode("ascii").splitlines() != expected:
         raise ValueError("Release file name or SHA-256 mismatch")
     return digest
+
+
+def assemble(tag, folder):
+    """Combine both Windows builds without rewriting either package."""
+    files = {}
+    for arch in ARCHES:
+        source = folder / arch
+        pair = {p.name: p.read_bytes() for p in source.iterdir()}
+        verify(tag, pair, arches=(arch,))
+        for name in packages(tag, (arch,)):
+            files[name] = pair[name]
+    files[MANIFEST] = "".join(
+        f"{sha256(data).hexdigest()}  {name}\r\n" for name, data in files.items()
+    ).encode("ascii")
+    verify(tag, files)
+    return files
 
 
 def notes(tag):
@@ -51,7 +70,7 @@ def publish(tag, title, body, approved):
     if draft["name"] != title or draft["body"].replace("\r\n", "\n").strip() != body:
         raise ValueError("Draft notes or title changed")
     assets = draft["assets"]
-    if len(assets) != 3 or any(a["state"] != "uploaded" for a in assets):
+    if len(assets) != len(packages(tag)) + 1 or any(a["state"] != "uploaded" for a in assets):
         raise ValueError("Incomplete draft")
     files = {a["name"]: subprocess.check_output([
         "gh", "api", f"{api}/assets/{a['id']}", "-H", "Accept: application/octet-stream"
@@ -80,11 +99,15 @@ def main():
         parser.error("The release tag must point to the checked-out commit")
     title, body = f"BlinkView {tag}", notes(tag)
     if args.draft:
-        files = {p.name: p.read_bytes() for p in args.draft.iterdir()}
+        files = assemble(tag, args.draft)
+        upload = args.draft / "verified"
+        upload.mkdir()
+        for name, data in files.items():
+            (upload / name).write_bytes(data)
         print(f"Manifest SHA-256: {verify(tag, files)}", flush=True)
         subprocess.run(["gh", "release", "create", tag, "--verify-tag", "--target", commit,
                         "--draft", "--title", title, "--notes-file", "-",
-                        *(args.draft / name for name in (*packages(tag), MANIFEST))],
+                        *(upload / name for name in (*packages(tag), MANIFEST))],
                        input=body.encode("utf-8"), check=True)
     else:
         publish(tag, title, body, args.publish)

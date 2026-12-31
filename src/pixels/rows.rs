@@ -1,7 +1,7 @@
-//! Keep the scaled JPEG grid if it fits in the original fitted buffer budget.
-//! Each row can be restored separately for clipping, zooming and GPU upload.
+//! Restore scaled JPEG rows independently within the fitted buffer budget.
 use super::{Bitmap, Failure, Ordering, Result, SEQ};
 use crate::{geometry::Size, raster::Reducer};
+#[cfg_attr(target_arch = "aarch64", path = "rows/arm64.rs")]
 mod delta;
 
 pub(super) struct RowIndex {
@@ -22,7 +22,7 @@ impl Candidate {
             || input.h > 4096
             || input.w < fit.w
             || input.h < fit.h
-            || input.pixels() > fit.pixels() * 2
+            || input.pixels() > fit.pixels() * GRID_RATIO
             || !delta::available()
         {
             return None;
@@ -30,7 +30,7 @@ impl Candidate {
         let budget = (fit.w as usize * 3).next_multiple_of(4) * fit.h as usize;
         // Leave room for the row index and the bounded GDI scanline scratch.
         let limit = budget.checked_sub(4 * input.h as usize + 56 * 1024)?;
-        if limit < input.pixels() as usize {
+        if limit < input.pixels() as usize / MIN_DIVISOR {
             return None;
         }
         let mut offsets = Vec::new();
@@ -62,30 +62,30 @@ impl Candidate {
         }
         let bound = (self.cursor + 4 * row.len() + 32).min(self.limit);
         b.pixels.resize(bound, 0);
-        // SAFETY: construction required SSSE3 and BMI2.
+        // SAFETY: construction checked CPU support for the selected codec.
         let Some(bytes) = (unsafe { delta::encode(row, &mut b.pixels[self.cursor..]) }) else {
             return false;
         };
         let n = index.offsets.len() + 1;
         let stride = (index.fit.w as usize * 3).next_multiple_of(4);
         let budget = stride * index.fit.h as usize;
-        // The first n-1 input rows can complete at most ceil((n-1)*h/H)
-        // output rows. Reserve enough room to replay the entire prefix
-        // in place, even when a smooth sky precedes a noisy foreground.
+        let (offset, bytes) = locate(&b.pixels, index, self.cursor, bytes);
+        // Reserve space for in-place replay up to each row's actual
+        // source offset, including references back to an earlier row.
         let written = ((n - 1) * index.fit.h as usize).div_ceil(b.size.h as usize) * stride;
-        let gap = self.gap.max(written.saturating_sub(self.cursor));
+        let gap = self.gap.max(written.saturating_sub(offset));
         let end = self.cursor + bytes + 8;
-        // Once even verbatim BGRA would fit in the remaining room, no
-        // future row can require a fallback. This matters for the last
-        // few rows, where rounding can consume the entire replay margin.
-        let remaining = (b.size.h as usize - n) * row.len() * 4;
-        let guaranteed = end + remaining + 26 <= self.limit;
-        let too_dense = n >= 32 && (self.cursor + bytes) * b.size.h as usize > self.limit * (n + 8);
+        // If every remaining row fits even at its maximum encoded size,
+        // no fallback can occur and the replay gap is no longer needed.
+        let left = b.size.h as usize - n;
+        let guaranteed = end + remaining_bound(left, row.len()) <= self.limit;
+        let too_dense =
+            n >= PROBE && (self.cursor + bytes) * b.size.h as usize > self.limit * (n + 8);
         if end > self.limit || (!guaranteed && (end + gap > budget || too_dense)) {
             return false;
         }
         self.gap = gap;
-        index.offsets.push(self.cursor as u32);
+        index.offsets.push(offset as u32);
         self.cursor += bytes;
         true
     }
@@ -105,7 +105,7 @@ impl Candidate {
         let mut r = Reducer::with_output(input, b);
         let mut row = vec![[0; 4]; input.w as usize];
         for (y, &offset) in index.offsets.iter().enumerate() {
-            // SAFETY: construction required SSSE3 and BMI2 and the row
+            // SAFETY: construction checked CPU support and the row
             // index only describes complete, internally encoded blocks.
             unsafe { delta::decode(r.unread(self.gap + offset as usize)?, &mut row) }
             if !r.push(y as u32, row.as_flattened()) {
@@ -137,7 +137,7 @@ impl Bitmap {
     }
     pub(super) fn restore(&self, y: usize, out: &mut [[u8; 4]]) {
         let at = self.rows.as_ref().unwrap().offsets[y] as usize;
-        // SAFETY: only Candidate creates an index, after checking both CPU features.
+        // SAFETY: only Candidate creates an index, after checking CPU support.
         unsafe { delta::decode(&self.pixels[at..], out) }
     }
     pub(crate) fn fitted(&self) -> Result<Bitmap> {
@@ -154,9 +154,103 @@ impl Bitmap {
     }
 }
 
+#[inline(always)]
+fn remaining_bound(rows: usize, width: usize) -> usize {
+    if cfg!(target_arch = "aarch64") {
+        // Eight pixels need a two-byte header and at most 3 x 8 bytes.
+        // Only the tail is verbatim BGRA. The caller already counted the
+        // final eight readable padding bytes in end.
+        rows * (width / 8 * 26 + width % 8 * 4)
+    } else {
+        rows * width * 4 + 26
+    }
+}
+
+// A 2x linear reduction can have four times the fitted pixel count.
+// On ARM64 try a short prefix before rejecting the larger grid. Its row
+// index can point at matching bytes already inside the same fit allocation.
+const GRID_RATIO: u64 = if cfg!(target_arch = "aarch64") { 4 } else { 2 };
+const MIN_DIVISOR: usize = if cfg!(target_arch = "aarch64") { 2 } else { 1 };
+const PROBE: usize = if cfg!(target_arch = "aarch64") {
+    96
+} else {
+    32
+};
+
+#[inline(always)]
+fn locate(data: &[u8], index: &RowIndex, cursor: usize, bytes: usize) -> (usize, usize) {
+    #[cfg(target_arch = "aarch64")]
+    {
+        // A row is self-delimiting for a fixed width. Compare all its
+        // bytes, never a checksum, before taking a reference. Bound the
+        // search independently of image height.
+        let row = &data[cursor..cursor + bytes];
+        for &start in index.offsets.iter().rev().take(64) {
+            let start = start as usize;
+            if start + bytes <= cursor && data[start..start + bytes] == *row {
+                return (start, 0);
+            }
+        }
+    }
+    #[cfg(target_arch = "x86_64")]
+    let _ = (data, index);
+    (cursor, bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use delta::{available, decode, encode};
+
+    #[test]
+    fn lossless_across_wraps_tails_and_short_buffers() {
+        if !available() {
+            return;
+        }
+        for width in [1, 7, 8, 9, 15, 16, 17, 129, 1500, 2048] {
+            for step in [0, 1, 2, 7, 11, 19, 33, 65, 127, 128, 201, 255] {
+                let row: Vec<_> = (0..width)
+                    .map(|x| {
+                        let v = (x * step) as u8;
+                        [v, v.rotate_left(3), v.wrapping_mul(19), 255]
+                    })
+                    .collect();
+                let mut data = vec![0; width * 4 + 32];
+                let mut out = vec![[0; 4]; width];
+                // SAFETY: the CPU check above gates both functions.
+                unsafe {
+                    let size = encode(&row, &mut data).unwrap();
+                    decode(&data[..size + 8], &mut out);
+                    assert!(encode(&row, &mut []).is_none());
+                }
+                assert_eq!(row, out);
+            }
+        }
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    #[test]
+    fn last_rows_fit_even_with_full_width_channels_and_verbatim_tails() {
+        for width in 8..=33 {
+            let row: Vec<_> = (0..width)
+                .map(|x| {
+                    if x % 2 == 0 {
+                        [0, 128, 0, 255]
+                    } else {
+                        [0, 0, 0, 255]
+                    }
+                })
+                .collect();
+            let mut data = vec![0; remaining_bound(3, width) + 8];
+            let mut cursor = 0;
+            for _ in 0..3 {
+                // SAFETY: NEON is guaranteed on Windows ARM64.
+                cursor += unsafe { encode(&row, &mut data[cursor..]) }.unwrap();
+            }
+            assert_eq!(cursor + 8, data.len());
+        }
+    }
+
     #[test]
     fn bounded_grid_handles_tails_incomplete_rows_and_mixed_entropy() {
         if !delta::available() {
@@ -168,12 +262,14 @@ mod tests {
         assert!(!grid.push(&[[0; 4]; 3]));
         assert!(grid.finish().is_err());
         let smooth = vec![[51, 29, 30, 255]; input.w as usize];
-        let noisy: Vec<_> = (0..input.w)
-            .map(|i| {
-                let v = i.wrapping_mul(0x9e3779b9).to_be_bytes();
-                [v[0], v[1], v[2], 255]
-            })
-            .collect();
+        let noisy = |y: u32| -> Vec<_> {
+            (0..input.w)
+                .map(|i| {
+                    let v = (i + 3 * y).wrapping_mul(0x9e3779b9).to_be_bytes();
+                    [v[0], v[1], v[2], 255]
+                })
+                .collect()
+        };
         let mut grid = Candidate::new(input, fit).unwrap();
         for _ in 0..input.h {
             assert!(grid.push(&smooth));
@@ -187,11 +283,11 @@ mod tests {
             let mut grid = Candidate::new(input, fit).unwrap();
             let ptr = grid.bitmap.pixels.as_ptr();
             let mut reference = Reducer::new(input, fit).unwrap();
-            let source = |y| if y < split { &smooth } else { &noisy };
+            let source = |y| if y < split { smooth.clone() } else { noisy(y) };
             for y in 0..input.h {
                 assert!(reference.push(y, source(y).as_flattened()));
             }
-            let failed = (0..input.h).find(|&y| !grid.push(source(y))).unwrap();
+            let failed = (0..input.h).find(|&y| !grid.push(&source(y))).unwrap();
             assert!(failed >= split);
             let mut reduced = grid.fallback().unwrap();
             for y in failed..input.h {

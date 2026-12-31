@@ -20,6 +20,25 @@ async function makeWebpSample(page) {
   save('../tests/samples/road.webp', Buffer.from(webp, 'base64'));
 }
 
+// A second 24 MP workload with natural texture and no tiled rows.
+// This is a resampled site image, not an original camera file.
+async function makePhotoSample(page) {
+  const data = readFileSync(join(__dirname, '../site/media/tide.webp')).toString('base64');
+  const jpeg = await page.evaluate(async encoded => {
+    const image = new Image();
+    image.src = 'data:image/webp;base64,' + encoded;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 6000;
+    canvas.height = 4000;
+    const context = canvas.getContext('2d');
+    const width = image.height * 1.5;
+    context.drawImage(image, (image.width - width) / 2, 0, width, image.height, 0, 0, 6000, 4000);
+    return canvas.toDataURL('image/jpeg', 0.87).split(',')[1];
+  }, data);
+  save('../tests/samples/coast-24MP.jpg', Buffer.from(jpeg, 'base64'));
+}
+
 async function render(page, svg, size, mask) {
   return page.evaluate(async ({ svg, size, mask }) => {
     const canvas = document.createElement('canvas');
@@ -82,11 +101,13 @@ async function makeIcon(page) {
 }
 
 async function main() {
-  const browser = await chromium.launch({ headless: true });
+  const channel = process.argv.includes('--edge') ? 'msedge' : undefined;
+  const browser = await chromium.launch({ headless: true, channel });
   try {
     const page = await browser.newPage();
     if (!process.argv.includes('--icon-only')) {
       await makeWebpSample(page);
+      if (process.argv.includes('--jpeg-bench')) await makePhotoSample(page);
       await makeMasks(page);
     }
     await makeIcon(page);

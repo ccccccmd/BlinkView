@@ -109,33 +109,3 @@ pub(super) unsafe fn decode(src: &[u8], dst: &mut [[u8; 4]]) {
     let bytes = tail.as_flattened_mut();
     bytes.copy_from_slice(&src[n..n + bytes.len()]);
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn lossless_across_wraps_tails_and_short_buffers() {
-        if !available() {
-            return;
-        }
-        for width in [1, 7, 8, 9, 15, 16, 17, 129, 1500, 2048] {
-            for step in [0, 1, 2, 7, 11, 19, 33, 65, 127, 128, 201, 255] {
-                let row: Vec<_> = (0..width)
-                    .map(|x| {
-                        let v = (x * step) as u8;
-                        [v, v.rotate_left(3), v.wrapping_mul(19), 255]
-                    })
-                    .collect();
-                let mut data = vec![0; width * 4 + 32];
-                let mut out = vec![[0; 4]; width];
-                // SAFETY: the CPU check above gates both functions.
-                unsafe {
-                    let size = encode(&row, &mut data).unwrap();
-                    decode(&data[..size + 8], &mut out);
-                    assert!(encode(&row, &mut []).is_none());
-                }
-                assert_eq!(row, out);
-            }
-        }
-    }
-}

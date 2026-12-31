@@ -1,4 +1,4 @@
-1 24 ".local\\BlinkView.manifest"
+1 24 "@MANIFEST@"
 101 ICON "assets\\BlinkView.ico"
 1 VERSIONINFO
  FILEVERSION @VERSION_TUPLE@

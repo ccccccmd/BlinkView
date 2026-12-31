@@ -229,11 +229,13 @@ fn one_wheel_step_uses_the_display_tolerance_at_125_percent_dpi() {
     let photo = open(name, Goal::Open(port), 0);
     let fitted = open(name, Goal::Fit(port), 0);
     assert!(photo.cost() <= fitted.cost());
-    if is_x86_feature_detected!("ssse3") && is_x86_feature_detected!("bmi2") {
-        assert!(photo.bitmap.encoded());
-        assert!(photo.covers(src.bounds(), step));
-        assert!(photo.bitmap.bgra() == open(name, Goal::Tile(src.bounds(), 0.25), 0).bitmap.pixels);
+    #[cfg(target_arch = "x86_64")]
+    if !(is_x86_feature_detected!("ssse3") && is_x86_feature_detected!("bmi2")) {
+        return;
     }
+    assert!(photo.bitmap.encoded());
+    assert!(photo.covers(src.bounds(), step));
+    assert!(photo.bitmap.bgra() == open(name, Goal::Tile(src.bounds(), 0.25), 0).bitmap.pixels);
 }
 
 #[test]
@@ -271,4 +273,65 @@ fn native_opaque_wic_photo_matches_original_bgra() {
     assert_eq!(image.bitmap.size, area);
     assert!(image.cost() <= original.cost());
     assert!(image.bitmap.bgra() == original.bitmap.pixels);
+}
+
+#[cfg(target_arch = "aarch64")]
+#[test]
+fn small_view_keeps_exact_jpeg_samples_within_fit_budget() {
+    let src = Size::new(6000, 4000);
+    let port = Size::new(901, 592);
+    let step = src.fit_scale(port) * 1.2;
+    let name = "lake-24MP-seq.jpg";
+    let fitted = open(name, Goal::Fit(port), 0);
+    let photo = open(name, Goal::Open(port), 0);
+    let progressive = open("lake-24MP.jpg", Goal::Open(port), 0);
+    let original = open(name, Goal::Tile(src.bounds(), 0.25), 0);
+    for frame in [photo, progressive] {
+        assert!(frame.cost() <= fitted.cost());
+        assert!(frame.covers(src.bounds(), step));
+        assert!(frame.bitmap.bgra() == original.bitmap.pixels);
+        assert!(frame.bitmap.fitted().unwrap().pixels == fitted.bitmap.pixels);
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[test]
+fn progressive_bands_match_sequential_pixels_through_the_last_partial_mcu() {
+    for sampling in ["gray", "444", "422"] {
+        let goal = Goal::Fit(Size::new(3001, 2003));
+        let reference = open(&format!("odd-{sampling}-standard.jpg"), goal, 0);
+        let previewed = Cell::new(false);
+        let image = Decoder::default()
+            .decode(
+                &sample(&format!("odd-{sampling}-progressive.jpg")),
+                goal,
+                0,
+                &|| false,
+                &|frame| previewed.set(frame.partial),
+            )
+            .unwrap();
+        assert!(previewed.get());
+        assert_eq!(image.bitmap.size, Size::new(3001, 2003));
+        assert!(image.bitmap.pixels == reference.bitmap.pixels, "{sampling}");
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[test]
+fn photo_scans_match_at_fit_and_at_the_first_zoom_step() {
+    let port = Size::new(901, 592);
+    for goal in [Goal::Fit(port), Goal::Open(port)] {
+        let reference = open("coast-24MP.jpg", goal, 0);
+        for name in ["progressive", "restart", "many", "comments"] {
+            let path = sample(&format!("coast-{name}.jpg"));
+            let partial = Cell::new(false);
+            let frame = Decoder::default()
+                .decode(&path, goal, 0, &|| false, &|view| partial.set(view.partial))
+                .unwrap();
+            assert!(partial.get());
+            assert_eq!(frame.bitmap.size, reference.bitmap.size);
+            assert_eq!(frame.cost(), reference.cost());
+            assert!(frame.bitmap.bgra() == reference.bitmap.bgra(), "{name}");
+        }
+    }
 }

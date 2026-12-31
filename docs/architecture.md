@@ -40,6 +40,28 @@ A folder scan stores one parent path and sorted names. A shared prefix is compar
 
 单目录只存一份父路径和排好序的文件名。排序时跳过相同的前缀，保留完整的连续数字。文件名达到 256 个时，用一段 UTF-8 文本和偏移量保存。只要有一个文件名无法无损转换，就保留所有原始系统字符串。跨目录多选保留完整路径。两类缓存以当前列表的序号为键。切换列表时取消旧任务并清空缓存，排序完成后才允许预取。
 
+### Windows ARM64 · ARM64 原生版
+
+On large opens, [row packing](../src/jpeg/strips/pipeline.rs) can overlap the JPEG reader. Two reusable slots each hold at most 64 KiB. Only initialized bytes enter the queue. The helper exits before the decode returns, including on cancellation. The synchronous path remains available if a slot or a thread cannot be allocated.
+
+直接打开大图时，[行编码](../src/jpeg/strips/pipeline.rs) 可与 JPEG 读取并行进行。两个可复用的缓冲区各不超过 64 KiB，只接收已经写好的像素。无论成功还是取消，解码返回前都会等辅助线程退出。无法分配缓冲区或创建线程时沿用同步路径。
+
+For progressive JPEGs starting with a shared DC scan, the [ARM64 scan reader](../codec/scans_arm64.h) can keep up to twelve subsequent libjpeg cursors over a single compressed input of at most 8 MiB. Input pages are committed in 128 KiB chunks until the preview is sent. Only then does the decoder read and index the remaining scans. It replays the frame and table headers, then advances each scan in order over a shared band before the inverse DCT. Each cursor checks the previous scan’s coefficient precision. The original decoder owns preview and output. The input snapshot, cursors and coefficient storage are freed on success, error or cancellation.
+
+对于以全分量直流扫描开始的渐进式 JPEG，[ARM64 扫描读取器](../codec/scans_arm64.h) 在最多 8 MiB 的压缩输入上为后续至多 12 轮扫描分别保留 libjpeg 读取位置。交付预览前，解码器每次只为最多 128 KiB 输入提交内存，之后再读取剩余数据并建立扫描索引。各轮按文件顺序更新同一带的系数，经过精度检查后再做反变换。预览和最终输出由原解码器负责。成功、取消或失败都会释放临时内存。
+
+For other scan layouts or larger inputs, the [ARM64 decoder](../codec/progressive_arm64.h) keeps one working band per JPEG component. It stores DC values separately. Between AC scans it packs each group of 16 coefficients at its smallest supported width, with a raw fallback for dense bands. The original per-image limit still applies to the uncompressed dimensions. Only the pages needed for each band are committed. Temporary storage belongs to the current decode.
+
+其他布局或更大的输入沿用原路径。[ARM64 解码器](../codec/progressive_arm64.h) 为每个 JPEG 分量保留一个工作区，单独保存直流系数。相邻扫描之间，每 16 个交流系数按实际范围无损压缩。压缩后更大的数据带直接保存原值。解码前仍按未压缩尺寸检查内存上限，解码时按需提交内存页。解码结束或取消时释放临时存储。
+
+The [ARM64 row codec](../src/pixels/rows/arm64.rs) stores signed differences in groups of eight pixels. If both B−G and R−G stay constant, one byte describes the entire block header. Drawing restores just the green values and adds the saved differences. This lossless format lives only in memory.
+
+[ARM64 行编码](../src/pixels/rows/arm64.rs) 每八个像素保存一组有符号差值。若 B−G 和 R−G 都保持不变，块头只需一个字节。绘制时只需还原绿色通道，再加上这两个差值就能得到原来的像素。这种无损格式只在内存中使用。
+
+For the first wheel step, the [row index](../src/pixels/rows.rs) may refer to an earlier row only after a full byte comparison. The decoder tries up to twice the fitted width and height within the fitted image budget. If the grid does not fit, it replays the retained rows into the original allocation and requests detail on demand.
+
+为保留第一格放大所需的像素，ARM64 在原有适窗内存预算内尝试保存宽高最多为适窗图两倍的解码结果。[行索引](../src/pixels/rows.rs) 只复用逐字节相同的行。超出预算时，解码器在原缓冲区里还原已经收到的行并生成适窗图，放大时再按需读取细节。
+
 ## Memory · 内存
 
 [Cache](../src/cache.rs) counts pixel bytes. On a miss, make space for the outgoing unrotated frame before decoding its replacement. If the request is cancelled, a distant neighbor may need another decode. Up to 16 neighboring frames and the previous reading region share 16 MiB. Visible thumbnails have a separate 4 MiB allowance. Of that, [GDI filmstrip cells](../src/paint/film.rs) can use up to 256 KiB or 24 entries, whichever limit comes first. Match both the source bitmap ID and destination size. Closing the strip, changing albums or DPI, and idle trimming discard the cells. The current frame, active tile, temporary decoder storage and graphics resources are outside these budgets. A large progressive JPEG can require a substantial coefficient buffer. See [measurements](performance.md).
