@@ -54,6 +54,10 @@ For other scan layouts or larger inputs, the [ARM64 decoder](../codec/progressiv
 
 其他布局或更大的输入沿用原路径。[ARM64 解码器](../codec/progressive_arm64.h) 为每个 JPEG 分量保留一个工作区，单独保存直流系数。相邻扫描之间，每 16 个交流系数按实际范围无损压缩。压缩后更大的数据带直接保存原值。解码前仍按未压缩尺寸检查内存上限，解码时按需提交内存页。解码结束或取消时释放临时存储。
 
+The [ARM64 row codec](../src/pixels/rows/arm64.rs) stores signed differences in groups of eight pixels. If both B−G and R−G stay constant, one byte describes the entire block header. Drawing restores just the green values and adds the saved differences. This lossless format lives only in memory.
+
+[ARM64 行编码](../src/pixels/rows/arm64.rs) 每八个像素保存一组有符号差值。若 B−G 和 R−G 都保持不变，块头只需一个字节。绘制时只需还原绿色通道，再加上这两个差值就能得到原来的像素。这种无损格式只在内存中使用。
+
 For the first wheel step, the [row index](../src/pixels/rows.rs) may refer to an earlier row only after a full byte comparison. The decoder tries up to twice the fitted width and height within the fitted image budget. If the grid does not fit, it replays the retained rows into the original allocation and requests detail on demand.
 
 为保留第一格放大所需的像素，ARM64 在原有适窗内存预算内尝试保存宽高最多为适窗图两倍的解码结果。[行索引](../src/pixels/rows.rs) 只复用逐字节相同的行。超出预算时，解码器在原缓冲区里还原已经收到的行并生成适窗图，放大时再按需读取细节。
