@@ -100,28 +100,27 @@ pub(super) unsafe fn decode(src: &[u8], dst: &mut [[u8; 4]]) {
     let mut prev = [zero; 3];
     let mut n = 0;
     for block in blocks {
-        let header = u16::from_le_bytes([src[n], src[n + 1]]);
+        let header = u16::from_le_bytes(src[n..n + 2].try_into().unwrap());
         n += 2;
-        let mut planes = [zero; 3];
-        for (i, plane) in planes.iter_mut().enumerate() {
-            let bits = (header >> (4 * i) & 15) as usize;
-            if bits == 0 {
-                *plane = prev[i];
-                continue;
-            }
+        // Constant channel indices let the three carries stay in registers.
+        // Every encoded row ends in readable padding, including zero-bit runs.
+        let mut read = |width: u16, last: &mut uint8x8_t| {
+            let bits = (width & 15) as usize;
             let word = u64::from_le_bytes(src[n..n + 8].try_into().unwrap());
             n += bits;
             let zig = unpack(word, bits);
             let sign = vneg_s8(vreinterpret_s8_u8(vand_u8(zig, vdup_n_u8(1))));
             let d = veor_u8(vshr_n_u8::<1>(zig), vreinterpret_u8_s8(sign));
-            // Inclusive prefix sum, with a carry from the preceding block.
             let d = vadd_u8(d, vext_u8::<7>(zero, d));
             let d = vadd_u8(d, vext_u8::<6>(zero, d));
             let d = vadd_u8(d, vext_u8::<4>(zero, d));
-            *plane = vadd_u8(d, prev[i]);
-            prev[i] = vdup_lane_u8::<7>(*plane);
-        }
-        let [b, g, r] = planes;
+            let plane = vadd_u8(d, *last);
+            *last = vdup_lane_u8::<7>(plane);
+            plane
+        };
+        let b = read(header, &mut prev[0]);
+        let g = read(header >> 4, &mut prev[1]);
+        let r = read(header >> 8, &mut prev[2]);
         let pixels = uint8x8x4_t(vadd_u8(b, g), g, vadd_u8(r, g), vdup_n_u8(255));
         // SAFETY: the block holds exactly eight writable BGRA pixels.
         unsafe { vst4_u8(block.as_mut_ptr().cast(), pixels) }
@@ -133,6 +132,21 @@ pub(super) unsafe fn decode(src: &[u8], dst: &mut [[u8; 4]]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_flat_final_block_needs_only_the_eight_padding_bytes() {
+        let pixels = [[127, 15, 250, 255]; 16];
+        let mut encoded = [0u8; 64];
+        let mut restored = [[0u8; 4]; 16];
+        // SAFETY: ARM64 has NEON. The final block has three empty planes.
+        unsafe {
+            let n = encode(&pixels, &mut encoded).unwrap();
+            assert_eq!(&encoded[n - 2..n], &[0, 0]);
+            encoded[n..n + 8].fill(255);
+            decode(&encoded[..n + 8], &mut restored);
+        }
+        assert_eq!(pixels, restored);
+    }
 
     #[test]
     fn all_plane_widths_match_bit_order_and_ignore_following_bytes() {

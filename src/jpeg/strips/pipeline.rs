@@ -184,7 +184,7 @@ mod tests {
         let mut direct = Strips::new(input, target, false, Goal::Open(target), input).unwrap();
         let mut line = vec![0; 4096];
         for y in 0..input.h {
-            for (i, pixel) in line.chunks_exact_mut(4).enumerate() {
+            for (i, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 pixel.copy_from_slice(&[i as u8, y as u8, i as u8, 255]);
             }
             assert!(next.push(y, &line));
