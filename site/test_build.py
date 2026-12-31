@@ -8,6 +8,8 @@ import unittest
 from urllib.parse import urlparse
 
 import build
+import check_seo
+import seo
 
 
 class Links(HTMLParser):
@@ -41,7 +43,9 @@ class Website(unittest.TestCase):
     def pages(self, releases, **kwargs):
         build.build(self.out, "test-owner/ImageViewer", releases, **kwargs)
         expected = {"index.html", "zh-CN/index.html", "logo.svg", "style.css",
-                    "main.js", "landscape.css", "gallery.js"}
+                    "main.js", "landscape.css", "gallery.js", "nav.js", "article.css"}
+        expected.update(f"{folder}{route}/index.html" for folder in ("", "zh-CN/")
+                        for route in ("download", "features", "performance", "guide", "faq", "changelog"))
         expected.update("assets/" + name for name in build.ASSETS)
         expected.update(f"media/{name}{suffix}.webp" for name in build.RIDGES
                         for suffix in ("", "-thumb"))
@@ -50,6 +54,13 @@ class Website(unittest.TestCase):
         published = {p.relative_to(self.out).as_posix() for p in self.out.rglob("*") if p.is_file()}
         self.assertEqual(published, expected)
         for lang in ("", "zh-CN"):
+            for route in seo.ROUTES[1:]:
+                subpage = self.out / lang / route / "index.html"
+                links = Links()
+                links.feed(subpage.read_text("utf-8"))
+                for url in links.urls:
+                    if not url.startswith(("https://", "#")):
+                        self.assertTrue((subpage.parent / url).is_file(), url)
             page = self.out / lang / "index.html"
             source = page.read_text("utf-8")
             links = Links()
@@ -92,10 +103,41 @@ class Website(unittest.TestCase):
             links.feed(page)
             versioned = [urlparse(url) for url in links.urls if "?v=" in url]
             self.assertEqual({Path(url.path).name for url in versioned},
-                             {"style.css", "landscape.css", "main.js", "gallery.js"})
+                             {"style.css", "landscape.css", "main.js", "gallery.js", "nav.js"})
             for url in versioned:
                 self.assertRegex(url.query, r"^v=[0-9a-f]{12}$")
                 self.assertTrue((self.out / subdir / url.path).is_file())
+
+    def test_public_site_and_verification(self):
+        base = "https://test-owner.github.io/ImageViewer"
+        token = "test_token-123"
+        build.build(self.out, "test-owner/ImageViewer", [release("v1.2.0")],
+                    site_url=base, verification=token)
+        check_seo.audit(self.out, base, token)
+        for code in seo.LANGUAGES:
+            html = (self.out / seo.path(code, "download") / "index.html").read_text("utf-8")
+            for name in build.files("v1.2.0") + ["SHA256SUMS.txt"]:
+                self.assertIn("/releases/download/v1.2.0/" + name, html)
+        with self.assertRaises(ValueError):
+            build.build(self.out, "test-owner/ImageViewer", [], site_url=base, verification='"><script>')
+        with self.assertRaises(ValueError):
+            build.build(self.out, "test-owner/ImageViewer", [], site_url=base, local=True)
+
+    def test_sitemap_and_alternates_must_match(self):
+        base = "https://test-owner.github.io/ImageViewer/"
+        build.build(self.out, "test-owner/ImageViewer", [], site_url=base)
+        check_seo.audit(self.out, base)
+        page = self.out / "guide/index.html"
+        html = page.read_text("utf-8")
+        self.assertNotIn('"softwareVersion"', (self.out / "index.html").read_text("utf-8"))
+        page.write_text(html.replace(base + "zh-CN/guide/", "../zh-CN/guide/"), "utf-8")
+        with self.assertRaises(AssertionError):
+            check_seo.audit(self.out, base)
+        page.write_text(html, "utf-8")
+        sitemap = self.out / "sitemap.xml"
+        sitemap.write_text(sitemap.read_text("utf-8").replace("/guide/", "/faq/"), "utf-8")
+        with self.assertRaises(AssertionError):
+            check_seo.audit(self.out, base)
 
     def test_stable_downloads(self):
         current = release("v1.10.0")
@@ -167,6 +209,9 @@ class Website(unittest.TestCase):
 
         english, chinese = read("en"), read("zh")
         self.assertEqual(english.keys(), chinese.keys())
+        for key in ("pages", "revisions"):
+            self.assertEqual(english[key].keys(), chinese[key].keys())
+        self.assertEqual(set(english["pages"]), set(seo.ROUTES) - {""})
         for key in ("chapters", "samples", "units", "photos", "explanations"):
             self.assertEqual(len(english[key]), len(chinese[key]))
         for locale in (english, chinese):

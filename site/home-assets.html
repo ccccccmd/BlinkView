@@ -1,0 +1,14 @@
+<link rel="stylesheet" href="${base}assets/moments/counter-rolls/moment.css">
+<script>
+  // Browser module imports require HTTP. File previews keep all controls available.
+  if (location.protocol !== 'file:') {
+    document.documentElement.classList.add('m-enter');
+    document.documentElement.classList.add('mo-js');
+    setTimeout(() => document.documentElement.classList.add('m-enter-done'), 700);
+    setTimeout(() => document.documentElement.classList.add('mo-safe'), 2500);
+    import('./${base}assets/motion/motion.js').catch(() => document.documentElement.classList.remove('m-enter'));
+    import('./${base}assets/moments/moments.js').catch(() => document.documentElement.classList.remove('mo-js'));
+  }
+</script>
+<script src="$main_js" defer></script>
+<script src="$gallery_js" defer></script>

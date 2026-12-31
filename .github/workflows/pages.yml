@@ -54,12 +54,16 @@ jobs:
       - id: pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
         if: steps.state.outputs.enabled == 'true'
-      - name: Build English and Simplified Chinese HTML
+      - name: Build and audit both languages for search
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
         run: |
           python3 site/test_build.py
           python3 site/build.py --repository "$GITHUB_REPOSITORY" --out dist/site --releases "$RUNNER_TEMP/releases.json" --site-url "$SITE_URL"
+          if [[ -n "$SITE_URL" ]]; then
+            python3 site/check_seo.py dist/site --site-url "$SITE_URL"
+          fi
       - name: Check the release links before deployment
         id: links
         if: steps.state.outputs.enabled == 'true'
@@ -67,7 +71,7 @@ jobs:
           EXPECTED_TAG: ${{ inputs.expected_tag }}
         run: |
           tag="$(python3 -c 'import tomllib; print("v" + tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
-          for page in dist/site/index.html dist/site/zh-CN/index.html; do
+          for page in dist/site/{,zh-CN/}{,download/}index.html; do
             if [[ -n "$EXPECTED_TAG" ]]; then
               grep -Fq "/releases/download/$EXPECTED_TAG/SHA256SUMS.txt" "$page"
               for arch in x64 arm64; do

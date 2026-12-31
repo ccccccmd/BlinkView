@@ -2,9 +2,9 @@
 
 [English](https://ccccccmd.github.io/BlinkView/) · [简体中文](https://ccccccmd.github.io/BlinkView/zh-CN/)
 
-The static site has an English home page and a Simplified Chinese page under `zh-CN/`. Both pages work under a GitHub project path. There are no runtime dependencies, analytics scripts or third-party font requests.
+The site has seven pages per language. English starts at the project root and Simplified Chinese at `zh-CN/`. The home page links to downloads, features, benchmarks, shortcuts, common questions and release notes. There are no runtime dependencies, analytics scripts or third-party font requests.
 
-首页用英文，简体中文版位于 `zh-CN/`。两页共用一份模板。页面不依赖前端框架，不加载外部字体或统计脚本。
+英文版从项目根目录开始，简体中文版位于 `zh-CN/`。每种语言都包含首页、下载中心、看图功能、性能实测、使用指南、常见问题和更新记录。页面不依赖前端框架，不加载外部字体或统计脚本。
 
 ## Preview · 预览
 
@@ -20,9 +20,25 @@ node scripts/node_modules/playwright-core/cli.js install chromium
 node scripts/check-site.cjs dist/site
 ~~~
 
-Open `dist/site/index.html` or `dist/site/zh-CN/index.html`. To test the two packaged downloads locally, first run the [Windows build](../BUILD.md) and add `--local` to the site build command. Never publish a local build to Pages. The relative links in that mode point outside the site folder.
+Open `dist/site/index.html` or `dist/site/zh-CN/index.html`. To test the packaged downloads locally, first run the [Windows build](../BUILD.md) and add `--local` to the site build command. Never publish a local build to Pages. The relative links in that mode point outside the site folder.
 
 本地可直接打开上述两个 HTML 文件。若要试用本地下载按钮，先完成 [Windows 构建](../BUILD.md)，再给官网构建命令加上 `--local`。这种模式使用上级目录的包，只用于本地测试。
+
+## Search and language links · 搜索与语言切换
+
+Use `--site-url` for an HTTPS deployment. This enables canonical directory URLs, English and Chinese alternates, an English fallback, JSON-LD, social previews and `sitemap.xml`. Leave it out for a file preview. Run the audit against the same base URL after building.
+
+指定 `--site-url` 后，构建会生成正式网址、双向语言链接、英文默认页、结构化数据、分享预览和站点地图。本地双击预览时省略这个参数。部署前用相同的项目网址检查生成结果。
+
+~~~powershell
+$url = "https://ccccccmd.github.io/BlinkView/"
+python site/build.py --repository ccccccmd/BlinkView --site-url $url --out dist/site
+python site/check_seo.py dist/site --site-url $url
+~~~
+
+To verify a [Search Console URL prefix](https://support.google.com/webmasters/answer/34592), set the optional GitHub Actions repository variable `GOOGLE_SITE_VERIFICATION` to the HTML tag's `content` value. Pages adds it to the English root only. Keep it in place after verification. Submit `sitemap.xml` relative to the project root. The project cannot serve a host-level `robots.txt`.
+
+在 Search Console 添加完整项目网址作为「网址前缀」。将 HTML 验证标记的 `content` 值填入 Actions 仓库变量 `GOOGLE_SITE_VERIFICATION`。只有英文根页会输出该标记，验证后也要保留。通过验证后，在对应资源中提交 `sitemap.xml`。项目子目录无法设置站点根目录的 `robots.txt`。
 
 ## GitHub Pages
 
@@ -49,9 +65,9 @@ The three landscapes advance every three seconds. Select the current thumbnail t
 
 ## Site content · 页面内容
 
-Edit `site/en.json` and `site/zh.json` together. The benchmark table in `site/build.py` corresponds to [the documented measurements](performance.md). Keep the tested version next to those numbers. The release tag shown on the download button can advance independently.
+Edit `site/en.json` and `site/zh.json` together. Add each release summary to `revisions` in both languages. The shortcut table comes from the two README guides. The benchmark table in `site/build.py` corresponds to [the documented measurements](performance.md). Keep the tested version next to those numbers. The release tag shown on the download button can advance independently.
 
-同步维护中英文文案。性能区标注的是[实测版本](performance.md)，与最新下载版本分开更新。
+同步维护中英文文案与 `revisions` 中的版本摘要。快捷键表取自中英文 README。性能区标注的是[实测版本](performance.md)，与最新下载版本分开更新。
 
 The three landscape backdrops and the mountain lake in the viewer were generated for BlinkView. The other screenshots were captured in the native viewer. The filmstrip includes [Unsplash](https://unsplash.com/license) photos, including [the lake](https://images.unsplash.com/photo-1470770841072-f978cf4d019e). The reading example uses Barry Marsh's [Road 624](https://commons.wikimedia.org/wiki/File:624_Road,_Westfjords,_Iceland_(48802800941).jpg) and [Westfjords](https://commons.wikimedia.org/wiki/File:Stunning_Westfjords,_Iceland_(48816583203).jpg). The images remain subject to their respective terms.
 
