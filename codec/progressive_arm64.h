@@ -86,6 +86,7 @@ struct Plane {
 };
 
 struct BlockStore {
+    struct Scans *scans;
     struct Plane planes[3];
     uint64_t remaining;
     unsigned count;
@@ -106,7 +107,10 @@ static int last_ac_scan(const struct Session *s) {
     return 1;
 }
 
+static void close_scans(struct Scans *set);
+
 static void release_blocks(struct BlockStore *store) {
+    close_scans(store->scans);
     for (unsigned i=0; i<store->count; ++i) {
         if (store->planes[i].storage) VirtualFree(store->planes[i].storage,0,MEM_RELEASE);
     }
@@ -171,6 +175,9 @@ static void save_band(j_common_ptr c, struct Plane *p) {
     p->length[p->active]=len;
 }
 
+#include "source_arm64.h"
+#include "scans_arm64.h"
+
 static JBLOCKARRAY access_blocks(j_common_ptr c,jvirt_barray_ptr opaque,
                                  JDIMENSION start,JDIMENSION count,boolean write) {
     struct Session *s=(struct Session *)c;
@@ -181,6 +188,10 @@ static JBLOCKARRAY access_blocks(j_common_ptr c,jvirt_barray_ptr opaque,
     if (s->store->final_pass) {
         if (band!=p->next || (write && !s->store->stream)) failed(c);
         if (!write) p->next++;
+        if (s->store->scans && s->store->scans->created) {
+            if (!advance_scans(s,band)) failed(c);
+            return p->rows;
+        }
     }
     /* DC refinement touches one coefficient per block. The AC scans
      * neither read nor modify that coefficient. Keep their backing store
