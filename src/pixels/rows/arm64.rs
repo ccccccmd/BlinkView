@@ -105,6 +105,10 @@ pub(super) unsafe fn decode(src: &[u8], dst: &mut [[u8; 4]]) {
         let mut planes = [zero; 3];
         for (i, plane) in planes.iter_mut().enumerate() {
             let bits = (header >> (4 * i) & 15) as usize;
+            if bits == 0 {
+                *plane = prev[i];
+                continue;
+            }
             let word = u64::from_le_bytes(src[n..n + 8].try_into().unwrap());
             n += bits;
             let zig = unpack(word, bits);

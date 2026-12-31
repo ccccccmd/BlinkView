@@ -118,6 +118,12 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
         if (!jpeg_finish_output(d)) return 1;
         unsigned count=0;
         while(!jpeg_input_complete(d)) {
+#if defined(_M_ARM64)
+            if (last_ac_scan(s)) {
+                s->store->stream=1;
+                break;
+            }
+#endif
             if (jpeg_consume_input(d)==JPEG_SUSPENDED || d->input_scan_number>128) return 1;
             if ((++count&31)==0 && s->check(s->context,0)) return 2;
         }
@@ -135,6 +141,10 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
     int status=rows(s,dst,r->w,r->h);
     if (status) return status;
     if (r->preview && !jpeg_finish_output(d)) return 1;
+#if defined(_M_ARM64)
+    /* A further scan after full precision is a malformed progression. */
+    if (s->store->stream && !jpeg_input_complete(d)) return 1;
+#endif
     /* Do not scan to the end of a sequential file when only a tile was needed. */
     if (r->y+r->h==d->output_height && !jpeg_finish_decompress(d)) return 1;
     if (s->err.num_warnings && r->x==0 && r->y==0 && r->h==d->output_height) return 1;

@@ -10,7 +10,7 @@ struct Group {
 }
 
 pub(super) struct Plan {
-    groups: Vec<Group>,
+    groups: Vec<Planned>,
     tail: Vec<Tap>,
 }
 
@@ -28,14 +28,14 @@ impl Plan {
             let start = a.left.min(input - 8);
             // Keep both edges, including the final repeated pixel, in range.
             debug_assert!(d.right < start + 8);
-            groups.push(Group {
+            groups.push(prepare(Group {
                 start,
                 indices: [
                     a.left, b.left, a.right, b.right, c.left, d.left, c.right, d.right,
                 ]
                 .map(|x| (x - start) as u8),
                 weights: [a.t as u8, b.t as u8, c.t as u8, d.t as u8],
-            });
+            }));
         }
         Self {
             groups,
@@ -91,31 +91,57 @@ fn supports_grouped_loads() -> bool {
     }
 }
 
+#[cfg(target_arch = "x86_64")]
+type Planned = Group;
+
+#[cfg(target_arch = "x86_64")]
+#[inline(always)]
+fn prepare(group: Group) -> Planned {
+    group
+}
+
+// NEON shuffles bytes, while AVX2 shuffles complete pixels. Expand the
+// indices just once per column group, then reuse them across all rows.
+#[cfg(target_arch = "aarch64")]
+struct Planned {
+    start: u32,
+    left: [Pixel; 4],
+    right: [Pixel; 4],
+    weights: [Pixel; 4],
+}
+
+#[cfg(target_arch = "aarch64")]
+fn prepare(group: Group) -> Planned {
+    let [l0, l1, r0, r1, l2, l3, r2, r3] = group.indices;
+    let channels = |index: u8| {
+        let b = 4 * index;
+        [b, b + 1, b + 2, b + 3]
+    };
+    Planned {
+        start: group.start,
+        left: [l0, l1, l2, l3].map(channels),
+        right: [r0, r1, r2, r3].map(channels),
+        weights: group.weights.map(|t| [t; 4]),
+    }
+}
+
 #[cfg(target_arch = "aarch64")]
 #[target_feature(enable = "neon")]
-unsafe fn run(out: &mut [[Pixel; 4]], src: &[Pixel], groups: &[Group]) {
+unsafe fn run(out: &mut [[Pixel; 4]], src: &[Pixel], groups: &[Planned]) {
     use core::arch::aarch64::*;
     for (dst, g) in out.iter_mut().zip(groups) {
         let i = g.start as usize;
         let pixels = &src[i..i + 8];
-        // SAFETY: the checked slice contains eight contiguous BGRA pixels.
-        let table = unsafe { vld1q_u8_x2(pixels.as_ptr().cast()) };
-        // Each byte index names one pixel. Look up the left and right
-        // pixel bases in parallel, then add the BGRA component offsets.
-        let indices = vshl_n_u8::<2>(vcreate_u8(u64::from_le_bytes(g.indices)));
-        let pixels = vcombine_u8(indices, indices);
-        let expand = |order: [u8; 16]| {
-            // SAFETY: the array supplies all 16 table indices.
-            let mask = unsafe { vld1q_u8(order.as_ptr()) };
-            let channels = vreinterpretq_u8_u32(vdupq_n_u32(0x0302_0100));
-            vqtbl2q_u8(table, vaddq_u8(vqtbl1q_u8(pixels, mask), channels))
+        // SAFETY: the checked slice covers 32 bytes, and each fixed-size
+        // array contains exactly 16 byte indices or weights.
+        let (left, right, t) = unsafe {
+            let table = vld1q_u8_x2(pixels.as_ptr().cast());
+            (
+                vqtbl2q_u8(table, vld1q_u8(g.left.as_ptr().cast())),
+                vqtbl2q_u8(table, vld1q_u8(g.right.as_ptr().cast())),
+                vld1q_u8(g.weights.as_ptr().cast()),
+            )
         };
-        let left = expand([0, 0, 0, 0, 1, 1, 1, 1, 4, 4, 4, 4, 5, 5, 5, 5]);
-        let right = expand([2, 2, 2, 2, 3, 3, 3, 3, 6, 6, 6, 6, 7, 7, 7, 7]);
-        let weights = vreinterpretq_u8_u32(vdupq_n_u32(u32::from_le_bytes(g.weights)));
-        let repeat = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3];
-        // SAFETY: repeat contains exactly 16 bytes.
-        let t = vqtbl1q_u8(weights, unsafe { vld1q_u8(repeat.as_ptr()) });
         let blend = |l, r, w| {
             let base = vshlq_n_u16::<8>(vmovl_u8(l));
             let delta = vsubl_u8(r, l);

@@ -77,7 +77,7 @@ static int unpack_band(const uint8_t *src, size_t len, JBLOCKROW blocks, size_t 
 
 struct Plane {
     size_t count, raw;
-    JDIMENSION depth, bands, active;
+    JDIMENSION depth, bands, active, next;
     int dirty, dc_only;
     JBLOCKARRAY rows;
     JCOEF *dc;
@@ -89,8 +89,22 @@ struct BlockStore {
     struct Plane planes[3];
     uint64_t remaining;
     unsigned count;
-    int preview, final_pass;
+    int preview, final_pass, stream;
 };
+
+/* The progressive Huffman reader sets coef_bits at the start of each
+ * scan. Once every coefficient reaches bit zero, this AC scan completes
+ * the image. In buffered mode libjpeg can decode it one iMCU ahead of
+ * output. An incomplete progression still takes the full input path. */
+static int last_ac_scan(const struct Session *s) {
+    const struct jpeg_decompress_struct *d=&s->d;
+    if (!s->store->count || !d->coef_bits || d->input_iMCU_row ||
+        !d->Ss || d->Al || d->comps_in_scan!=1 || d->do_block_smoothing) return 0;
+    for (int i=0; i<d->num_components; ++i)
+        for (int k=0; k<DCTSIZE2; ++k)
+            if (d->coef_bits[i][k]!=0) return 0;
+    return 1;
+}
 
 static void release_blocks(struct BlockStore *store) {
     for (unsigned i=0; i<store->count; ++i) {
@@ -161,9 +175,13 @@ static JBLOCKARRAY access_blocks(j_common_ptr c,jvirt_barray_ptr opaque,
                                  JDIMENSION start,JDIMENSION count,boolean write) {
     struct Session *s=(struct Session *)c;
     struct Plane *p=(struct Plane *)opaque;
-    if (count!=p->depth || start%p->depth || (write && s->store->final_pass)) failed(c);
+    if (count!=p->depth || start%p->depth) failed(c);
     JDIMENSION band=start/p->depth;
     if (band>=p->bands) failed(c);
+    if (s->store->final_pass) {
+        if (band!=p->next || (write && !s->store->stream)) failed(c);
+        if (!write) p->next++;
+    }
     /* DC refinement touches one coefficient per block. The AC scans
      * neither read nor modify that coefficient. Keep their backing store
      * untouched throughout every DC-only scan, including refinements. */
@@ -190,7 +208,9 @@ static JBLOCKARRAY access_blocks(j_common_ptr c,jvirt_barray_ptr opaque,
     }
     if (write) p->dirty=1;
     if (!write && !dc) {
-        /* Restore DC exactly once for the final inverse DCT. */
+        /* Final reads advance strictly forward. Never repack a band
+         * after the last refinement has reached its inverse DCT. */
+        p->dirty=0;
         const JCOEF *values=p->dc+band*p->count;
         JBLOCKROW blocks=p->rows[0];
         for (size_t i=0; i<p->count; ++i) blocks[i][0]=values[i];
