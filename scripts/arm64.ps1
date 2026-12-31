@@ -30,6 +30,9 @@ if ((Get-FileHash -LiteralPath $archive).Hash -ne '7b9d076f665a59e52d5be283f231e
 }
 & 7z.exe x $archive "-o$out\jpeg" -aoa -bso0
 Copy-Item -LiteralPath "$out\jpeg\lib\jpeg-static.lib" -Destination $out
+$notices = 'third_party\libjpeg-turbo'
+New-Item -ItemType Directory -Force -Path $notices | Out-Null
+Copy-Item -LiteralPath "$out\jpeg\doc\LICENSE.md","$out\jpeg\doc\README.ijg" -Destination $notices
 & cl.exe /nologo /std:c11 /O2 /MT /W3 /D_CRT_SECURE_NO_WARNINGS "/I$out\jpeg\include" /c codec\jpeg.c "/Fo$out\jpeg.obj"
 & lib.exe /nologo /MACHINE:ARM64 "/OUT:$out\bvjpeg.lib" "$out\jpeg.obj"
 

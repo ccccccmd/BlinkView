@@ -128,7 +128,13 @@ class Website(unittest.TestCase):
                 self.assertNotIn("-win-arm64", page)
         for page in self.pages([release(version)]):
             for name in build.files(version):
-                self.assertIn(f'/releases/download/{version}/{name}"', page)
+                expected = 2 if name.endswith("-Setup.exe") else 1
+                self.assertEqual(page.count(f'/releases/download/{version}/{name}"'), expected)
+            hero, footer = page.split('<footer id="install"', 1)
+            for arch in ("x64", "arm64"):
+                self.assertIn(f"win-{arch}-Setup.exe", hero)
+                self.assertIn(f"win-{arch}-Setup.exe", footer)
+                self.assertIn(f"win-{arch}.zip", footer)
 
     def test_versioned_manifest_and_no_downgrade(self):
         stable = release("v2.0.0")
