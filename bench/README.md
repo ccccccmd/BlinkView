@@ -115,6 +115,12 @@ For v1.1.0 and later, reading.py --desktop checks both detail and map_text on a 
 
 BLINKVIEW_TRACE 仅在测试时启用，程序通过标准输出管道发送 QPC 时间戳和内存计数。没有常驻采集。GDI 路径在 GdiFlush 后打点，时间不包含资源管理器分派、显示器刷新或光学检测。按样片与版本分别取 P50 中位数及最近秩 P95，不删除长尾。
 
+### Complex JPEGs · 复杂 JPEG
+
+The full x64 comparison also records `detail.csv`. A 28-scan coastal photo and two 24 MP noise images (quality 88, sequential and progressive) exercise the paths used when the fit buffer cannot retain enough detail. The driver waits 160 ms after the image, controls and directory are ready, sends one +120 wheel event, then waits for the viewer's detail paint. The timer excludes the wait before input. Each pair gets a warmup and ten alternating trials. No screen reads are involved. The peak includes startup. Private memory and the working set are recorded at the detail paint.
+
+x64 全量测试另存 `detail.csv`，覆盖 28 轮扫描的海岸照片，以及两张 2400 万像素的随机噪点图（质量 88，顺序和渐进各一张）。图片、控件和目录就绪后等 160 毫秒，发送一次 +120 滚轮消息，从发出消息计时到程序绘制清晰细节。预热后交错测十轮，不读取屏幕像素，峰值包含启动，私有内存和工作集取细节绘制时的读数。这里的耗时和下方按采样像素判断的稳定时间分开看。
+
 ### One wheel step · JPEG 单格放大
 
 Use a large, textured JPEG with the default wheel action. Run the paint and memory passes separately. Each pass starts a new process per trial and discards the warmup. Choose a fresh output path for each run.

@@ -151,6 +151,21 @@ def report(out, meta):
                 hits = [sum(int(r['stable_from_first']) for r in rows if r['label'] == k) for k in LABELS]
                 lines.append(f'| {photo} | stable on first · 一次到位 | {hits[0]}/{count} | {hits[1]}/{count} | — |')
 
+    if 'detail_samples' in meta:
+        section('Detail paint on complex JPEGs · 复杂 JPEG 细节绘制')
+        rows = read(out / 'detail.csv')
+        check_size(rows)
+        runs = meta['detail_runs']
+        validate(rows, LABELS, runs, meta['detail_samples'])
+        if any(float(r['detail_ms']) <= 0 or float(r['openpeak_mib']) > float(r['peak_mib'])
+               for r in rows):
+            raise ValueError('invalid JPEG detail measurements')
+        for name in meta['detail_samples']:
+            trials = [r for r in rows if r['sample'] == name]
+            for metric in ('full_ms', 'openpeak_mib', 'detail_ms', 'peak_mib',
+                           'private_mib', 'working_mib'):
+                show(name, metric, add('detail', name, trials, metric, runs))
+
     if full:
         section('All images, motion and directory · 全样本、交互与目录')
         for r in results:
@@ -201,6 +216,12 @@ def main():
                 binaries=dict(base=sha(args.baseline), candidate=sha(args.candidate)))
     print(json.dumps(meta))
     benchmark(args, meta)
+    if full and args.arch == 'x64':
+        from detail import measure_details
+        builds = list(zip(LABELS, (args.baseline, args.candidate)))
+        meta['detail_runs'] = 10
+        meta['detail_samples'] = measure_details(
+            builds, args.samples, args.out / 'detail.csv', meta['detail_runs'])
     (args.out / 'pair.json').write_text(json.dumps(meta, indent=2), encoding='utf8')
     summary = report(args.out, meta)
     print(summary)

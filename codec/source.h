@@ -37,3 +37,18 @@ static void file_source(j_decompress_ptr d, FILE *file) {
     };
     d->src=&input->src;
 }
+
+#if defined(__x86_64__)
+/* Between iMCU rows libjpeg has returned ownership of the bytes to
+ * the source manager. Keep enough lookahead for sequential Huffman. */
+static void top_up(j_decompress_ptr d) {
+    if (d->src->fill_input_buffer!=refill || d->progressive_mode ||
+        d->src->bytes_in_buffer>16*1024) return;
+    struct FileSource *in=(struct FileSource *)d->src;
+    size_t left=in->src.bytes_in_buffer;
+    if (feof(in->file) || ferror(in->file)) return;
+    if (left) memmove(in->buffer,in->src.next_input_byte,left);
+    in->src.next_input_byte=in->buffer;
+    in->src.bytes_in_buffer+=fread(in->buffer+left,1,sizeof(in->buffer)-left,in->file);
+}
+#endif

@@ -30,15 +30,23 @@ On entering fit width, GDI can draw the navigation panel while the worker decode
 
 支持 AVX2 时，横向缩放预先计算每组四个输出像素在相邻八个源像素中的位置。其余情况使用 SSE2 或逐像素计算。各条路径的权重和取整方式相同。只有确认不带透明度的 WIC 格式才跳过棋盘背景合成。
 
-For sequential JPEGs, the x64 [build](../rebuild-codec.ps1) compiles the Huffman decoder from the same verified libjpeg-turbo release with BMI2 enabled. The [C bridge](../codec/jpeg.c) checks CPUID once per decoder initialization. Only the extra object requires BMI2. Processors without it keep the original library path. ARM64 uses its own archive.
+For sequential JPEGs, the x64 [build](../rebuild-codec.ps1) compiles the Huffman decoder from the same verified libjpeg-turbo release with BMI2 enabled. The [C bridge](../codec/jpeg.c) checks CPUID once per decoder initialization. Only the extra object requires BMI2. Processors without it keep the original library path. Between rows, x64 can refill the existing [64 KiB input buffer](../codec/source.h) before the entropy decoder runs out of lookahead. ARM64 uses its own archive.
 
-x64 [构建脚本](../rebuild-codec.ps1) 先校验同一版本的 libjpeg-turbo 源码包，再为顺序式 JPEG 的霍夫曼解码模块额外编译一份 BMI2 版本。[C 接口](../codec/jpeg.c) 在解码器初始化时检查 CPU 能力，无 BMI2 时调用原有版本。ARM64 继续使用独立的库。
+x64 [构建脚本](../rebuild-codec.ps1) 先校验同一版本的 libjpeg-turbo 源码包，再为顺序式 JPEG 的霍夫曼解码模块额外编译一份 BMI2 版本。[C 接口](../codec/jpeg.c) 在解码器初始化时检查 CPU 能力，无 BMI2 时调用原有版本。x64 在两行之间提前补充[输入缓冲区](../codec/source.h)的剩余空间，维持霍夫曼解码所需的预读量，缓冲区仍为 64 KiB。ARM64 继续使用独立的库。
 
 ## Preview and navigation · 预览与翻图
 
-For a large progressive JPEG with an interleaved DC-only first scan, the [decoder](../codec/progressive.h) keeps one DC value per block for the preview. With an input of up to 8 MiB and at most twelve more compatible scans, [libjpeg cursors](../codec/scans.h) apply refinements in file order to one band at a time. The decoder reads the input in chunks of at most 128 KiB until the preview is ready. It reads and indexes the remaining bytes after delivering the preview. On x64 the decoder then releases whole pages that contain only the consumed prefix.
+For a large progressive JPEG with an interleaved DC-only first scan, the [decoder](../codec/progressive.h) keeps one DC value per block for the preview. For compatible inputs, [libjpeg cursors](../codec/scans.h) refine one band at a time, preserving file order for each component. The decoder reads the input in chunks of at most 128 KiB until the preview is ready. It reads and indexes the remaining bytes after delivering the preview. On x64 the decoder then releases whole pages that contain only the consumed prefix.
 
-大型渐进式 JPEG 的首轮扫描如果只含全部分量的直流系数，[解码器](../codec/progressive.h) 为每个块保留一个直流值来生成预览。压缩文件不超过 8 MiB、后续扫描不超过 12 轮且布局兼容时，[各轮扫描](../codec/scans.h) 按文件顺序细化同一行带。生成预览前每次最多读取 128 KiB，交付预览后再读取剩余内容并建立索引。x64 在各扫描轮次准备好后，释放完全位于已读文件前缀内的内存页。
+大型渐进式 JPEG 的首轮扫描如果只含全部分量的直流系数，[解码器](../codec/progressive.h) 为每个块保留一个直流值来生成预览。扫描布局兼容时，[各轮扫描](../codec/scans.h) 逐个行带处理，每个分量都按文件中的顺序细化。生成预览前每次最多读取 128 KiB，交付预览后再读取剩余内容并建立索引。x64 在各扫描轮次准备好后，释放完全位于已读文件前缀内的内存页。
+
+ARM64 accepts up to 8 MiB and 12 more scans. On x64 the input snapshot is capped at both 32 MiB and half the estimated size of the uncompressed coefficients. It can hold up to 32 scans after DC. Large [cropped zooms](../codec/tiles_x64.h) on x64 reuse these cursors without drawing a preview. They still consume skipped bands and validate the tail. A partial progression or unsupported layout falls back before returning pixels.
+
+ARM64 的输入上限为 8 MiB，直流扫描后最多再读 12 轮。x64 输入上限取 32 MiB 与未压缩系数估算大小一半中的较小值，直流扫描后最多再读 32 轮。x64 [局部放大](../codec/tiles_x64.h)大图时复用同一套扫描游标，省去预览绘制，仍会处理跳过的行带并校验尾部。扫描精度不足或布局不兼容时，在交付像素前退回常规解码。
+
+On x64 the cursors share a temporary table allocation of 8 KiB per scan. Extra requests go to libjpeg. For three-component images with at least 3 MiB of single-component entropy data, [one temporary worker](../codec/parallel_x64.h) can process the second and third planes on a separate core. Both groups finish before an interleaved scan or a band change. Errors return to the calling thread after the join. The serial path remains available on a single CPU or if the worker cannot be created.
+
+x64 每轮扫描预留 8 KiB，共用一块临时内存存放解码表。不够时由 libjpeg 继续分配。三分量图片的单分量扫描数据合计达到 3 MiB 时，可用[一个临时线程](../codec/parallel_x64.h)处理第二和第三分量。进入交错扫描或切换行带前，两组任务必须都已完成。出错时也先等两组结束，再交回调用线程。单核环境或无法创建线程池时仍可串行解码。
 
 When the input is too large or its scans need a single reader, the decoder saves the bands between scans. It packs groups of 16 coefficients with [SSE2](../codec/bands_x64.h) or [NEON](../codec/bands_arm64.h), keeping dense bands verbatim. The limit still applies to the uncompressed coefficient size. On x64 the DC plane and working rows share a reservation with the bands. Packing scratch is allocated on first use. Completion, cancellation and errors release the workspace. Other first-scan layouts keep libjpeg’s default memory manager.
 

@@ -23,6 +23,9 @@ struct BlockStore {
     uint64_t remaining;
     unsigned count;
     int preview, final_pass, stream;
+#if defined(__x86_64__)
+    int tile;
+#endif
 };
 
 /* The progressive Huffman reader sets coef_bits at the start of each
@@ -141,6 +144,16 @@ static JBLOCKARRAY access_blocks(j_common_ptr c,jvirt_barray_ptr opaque,
     JDIMENSION band=start/p->depth;
     if (band>=p->bands) failed(c);
     if (s->store->final_pass) {
+#if defined(__x86_64__)
+        if (s->store->tile && !write && band>p->next) {
+            /* jpeg_skip_scanlines can skip whole iMCUs without asking for
+             * their samples. The entropy cursors must still advance. */
+            struct Scans *set=s->store->scans;
+            while (set->next<band)
+                if (!advance_scans(s,set->next)) failed(c);
+            p->next=band;
+        }
+#endif
         if (band!=p->next || (write && !s->store->stream)) failed(c);
         if (!write) p->next++;
         if (s->store->scans && s->store->scans->created) {

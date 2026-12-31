@@ -64,6 +64,19 @@ class HostedChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             ci.report(self.out, self.meta)
 
+    def test_detail_paint_needs_paired_events_and_process_peaks(self):
+        photo = 'dense-progressive.jpg'
+        self.meta.update(detail_samples={photo: 'bytes'}, detail_runs=5)
+        rows = [dict(r, sample=photo, sha256='bytes', detail_ms=601, openpeak_mib=9)
+                for r in self.rows if r['sample'] == ci.PHOTOS[0]]
+        self.write('detail', rows)
+        self.assertIn('detail_ms | 601.000 | 601.000', ci.report(self.out, self.meta))
+        for bad in [rows[:-1], [dict(r, detail_ms=0) for r in rows],
+                    [dict(r, peak_mib=8) for r in rows]]:
+            self.write('detail', bad)
+            with self.assertRaises(ValueError):
+                ci.report(self.out, self.meta)
+
     def test_keyboard_requires_all_rounds(self):
         rows = [dict(label=k, sample=s, round=i, first_ms=5, desktop='isolated', gpu='0')
                 for k in ci.LABELS for s in ci.KEYS for i in range(1, 5)
