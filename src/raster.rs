@@ -39,14 +39,14 @@ fn mix(a: u32, b: u32, t: u32) -> u32 {
 
 type Pixel = [u8; 4];
 
-// Contiguous bytes let LLVM vectorize the vertical pass. The largest sum,
-// 255 * 256 + 128, fits in u16. No alignment or CPU feature assumptions.
+// Both paths round each channel before the next interpolation pass.
 fn blend_rows(out: &mut [Pixel], top: &[Pixel], bottom: &[Pixel], fraction: u16) {
-    let upper = top.as_flattened();
-    let lower = bottom.as_flattened();
-    for ((v, &a), &b) in out.as_flattened_mut().iter_mut().zip(upper).zip(lower) {
-        *v = ((a as u16 * (256 - fraction) + b as u16 * fraction + 128) >> 8) as u8;
+    #[cfg(target_arch = "x86_64")]
+    if out.len() >= 8 && is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 checked here. The kernel works on checked slices.
+        return unsafe { vertical::blend_avx2(out, top, bottom, fraction) };
     }
+    blend_tail(out, top, bottom, fraction)
 }
 
 pub fn bands(bmp: &Bitmap, dest: Rect, clip: Rect, mut emit: impl FnMut(Rect, &[Pixel])) {
@@ -93,6 +93,19 @@ pub fn bands(bmp: &Bitmap, dest: Rect, clip: Rect, mut emit: impl FnMut(Rect, &[
     }
 }
 
+#[cfg(target_arch = "x86_64")]
+mod vertical;
+
+// Contiguous bytes let LLVM vectorize the vertical pass. The largest sum,
+// 255 * 256 + 128, fits in u16. No alignment or CPU feature assumptions.
+fn blend_tail(out: &mut [Pixel], top: &[Pixel], bottom: &[Pixel], fraction: u16) {
+    let upper = top.as_flattened();
+    let lower = bottom.as_flattened();
+    for ((v, &a), &b) in out.as_flattened_mut().iter_mut().zip(upper).zip(lower) {
+        *v = ((a as u16 * (256 - fraction) + b as u16 * fraction + 128) >> 8) as u8;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -131,6 +144,21 @@ mod tests {
                         (a[k] as u32 * (256 - t) + b[k] as u32 * t + 128) / 256
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn vertical_blends_match_the_portable_path_with_tails() {
+        let top: Vec<_> = (0..31_u8).map(|v| [0, v, 255, v.rotate_left(2)]).collect();
+        let bottom: Vec<_> = top.iter().rev().map(|&[a, b, c, d]| [c, d, a, b]).collect();
+        let mut actual = [[0; 4]; 31];
+        let mut expected = [[0; 4]; 31];
+        for n in 1..=31 {
+            for fraction in 0..=256 {
+                blend_rows(&mut actual[..n], &top[..n], &bottom[..n], fraction);
+                blend_tail(&mut expected[..n], &top[..n], &bottom[..n], fraction);
+                assert_eq!(actual, expected);
             }
         }
     }

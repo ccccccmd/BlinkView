@@ -125,24 +125,32 @@ pub(super) unsafe fn encode(src: &[[u8; 4]], dst: &mut [u8]) -> Option<usize> {
     Some(tags.len() + n + bytes.len())
 }
 
+type Block = [[u8; 4]; 8];
+
+#[target_feature(enable = "sse2,bmi2")]
+#[inline]
+fn planes(src: &[u8], tag: u8, cursor: &mut usize) -> (__m128i, __m128i) {
+    let layout = &LAYOUT[tag as usize];
+    let extract = |i: usize, bits| {
+        let v = u64::from_le_bytes(src[i..i + 8].try_into().unwrap());
+        _mm_cvtsi64_si128(_pdep_u64(v, bits) as i64)
+    };
+    let n = *cursor;
+    *cursor += layout.bytes as usize;
+    let b = extract(n, layout.b);
+    let g = extract(n + layout.green_at as usize, layout.g);
+    let r = extract(n + layout.red_at as usize, layout.r);
+    let bg = _mm_unpacklo_epi8(b, g);
+    let ra = _mm_unpacklo_epi8(r, _mm_setzero_si128());
+    (bg, ra)
+}
+
 #[target_feature(enable = "ssse3,bmi2")]
-pub(super) unsafe fn decode(src: &[u8], dst: &mut [[u8; 4]]) {
-    let (blocks, tail) = dst.as_chunks_mut::<8>();
-    let (tags, src) = src.split_at(blocks.len());
+fn decode_narrow(src: &[u8], tags: &[u8], blocks: &mut [Block]) -> usize {
     let mut n = 0;
     let mut prev = _mm_setzero_si128();
     for (block, &tag) in blocks.iter_mut().zip(tags) {
-        let layout = &LAYOUT[tag as usize];
-        let extract = |i: usize, bits| {
-            let v = u64::from_le_bytes(src[i..i + 8].try_into().unwrap());
-            _mm_cvtsi64_si128(_pdep_u64(v, bits) as i64)
-        };
-        let b = extract(n, layout.b);
-        let g = extract(n + layout.green_at as usize, layout.g);
-        let r = extract(n + layout.red_at as usize, layout.r);
-        n += layout.bytes as usize;
-        let bg = _mm_unpacklo_epi8(b, g);
-        let ra = _mm_unpacklo_epi8(r, _mm_setzero_si128());
+        let (bg, ra) = planes(src, tag, &mut n);
         let mut prefix = |v| {
             let half = _mm_and_si128(_mm_srli_epi16::<1>(v), _mm_set1_epi8(127));
             let sign = _mm_sub_epi8(_mm_setzero_si128(), _mm_and_si128(v, _mm_set1_epi8(1)));
@@ -162,6 +170,103 @@ pub(super) unsafe fn decode(src: &[u8], dst: &mut [[u8; 4]]) {
             _mm_storeu_si128(block.as_mut_ptr().add(4).cast(), b);
         }
     }
+    n
+}
+
+#[target_feature(enable = "bmi2,avx2")]
+fn decode_wide(src: &[u8], tags: &[u8], blocks: &mut [Block]) -> usize {
+    let mut n = 0;
+    let mut prev = _mm256_setzero_si256();
+    let greens = _mm256_broadcastsi128_si256(_mm_setr_epi8(
+        1, -1, 1, -1, 5, -1, 5, -1, 9, -1, 9, -1, 13, -1, 13, -1,
+    ));
+    for (block, &tag) in blocks.iter_mut().zip(tags) {
+        let (bg, ra) = planes(src, tag, &mut n);
+        let lo = _mm_unpacklo_epi16(bg, ra);
+        let hi = _mm_unpackhi_epi16(bg, ra);
+        let v = _mm256_set_m128i(hi, lo);
+        let half = _mm256_and_si256(_mm256_srli_epi16::<1>(v), _mm256_set1_epi8(127));
+        let sign = _mm256_sub_epi8(
+            _mm256_setzero_si256(),
+            _mm256_and_si256(v, _mm256_set1_epi8(1)),
+        );
+        let d = _mm256_xor_si256(half, sign);
+        let d = _mm256_add_epi8(d, _mm256_slli_si256::<4>(d));
+        let d = _mm256_add_epi8(d, _mm256_slli_si256::<8>(d));
+        // Each lane now holds four prefix sums. Carry the last pixel
+        // of the low lane into all four pixels in the high lane.
+        let last = _mm256_shuffle_epi32::<255>(d);
+        let carry = _mm256_permute2x128_si256::<0x08>(last, last);
+        let pixels = _mm256_add_epi8(_mm256_add_epi8(d, carry), prev);
+        prev = _mm256_permutevar8x32_epi32(pixels, _mm256_set1_epi32(7));
+        let color = _mm256_add_epi8(pixels, _mm256_shuffle_epi8(pixels, greens));
+        let pixels = _mm256_or_si256(color, _mm256_set1_epi32(-16777216));
+        // SAFETY: block contains eight consecutive BGRA pixels.
+        unsafe { _mm256_storeu_si256(block.as_mut_ptr().cast(), pixels) };
+    }
+    n
+}
+
+#[target_feature(enable = "ssse3,bmi2")]
+pub(super) unsafe fn decode(src: &[u8], dst: &mut [[u8; 4]]) {
+    let (blocks, tail) = dst.as_chunks_mut::<8>();
+    let (tags, src) = src.split_at(blocks.len());
+    let n = if is_x86_feature_detected!("avx2") {
+        // SAFETY: AVX2 checked here, BMI2 required by the caller.
+        unsafe { decode_wide(src, tags, blocks) }
+    } else {
+        decode_narrow(src, tags, blocks)
+    };
     let bytes = tail.as_flattened_mut();
     bytes.copy_from_slice(&src[n..n + bytes.len()]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_plane_width_reconstructs_the_same_pixels() {
+        if !available() {
+            return;
+        }
+        // Repeating a signed change of -2^(n-1) needs exactly n
+        // zigzag bits. Walk all combinations, including zero-width fields.
+        let value = |bits: u8| (((1_u16 << bits) >> 1) as u8).wrapping_neg();
+        let mut row = Vec::new();
+        let mut rgb = [0_u8, 0, 0, 255];
+        for b in 0..=8_u8 {
+            for r in 0..=8_u8 {
+                for g in 0..=8_u8 {
+                    let g = value(g);
+                    for _ in 0..8 {
+                        rgb[0] = rgb[0].wrapping_add(g).wrapping_add(value(b));
+                        rgb[1] = rgb[1].wrapping_add(g);
+                        rgb[2] = rgb[2].wrapping_add(g).wrapping_add(value(r));
+                        row.push(rgb);
+                    }
+                }
+            }
+        }
+        let mut data = vec![0; row.len() * 4];
+        let mut dst = vec![[[0; 4]; 8]; row.len() / 8];
+        // SAFETY: SSSE3 and BMI2 were verified above. Wide loads have
+        // exactly the same eight-byte suffix as a finished bitmap.
+        unsafe {
+            let n = encode(&row, &mut data).unwrap();
+            let (tags, src) = data[..n + 8].split_at(dst.len());
+            let mut seen = [false; 225];
+            for &tag in tags {
+                seen[tag as usize] = true;
+            }
+            assert!(seen.into_iter().all(|hit| hit));
+            assert_eq!(decode_narrow(src, tags, &mut dst) + tags.len(), n);
+            assert_eq!(row, dst.as_flattened());
+            if is_x86_feature_detected!("avx2") {
+                dst.fill([[0; 4]; 8]);
+                assert_eq!(decode_wide(src, tags, &mut dst) + tags.len(), n);
+                assert_eq!(row, dst.as_flattened());
+            }
+        }
+    }
 }
