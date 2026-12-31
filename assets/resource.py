@@ -1,4 +1,4 @@
-"""Stamp Cargo's version, compile Win32 resources and wrap them in an AMD64 COFF object."""
+"""Stamp Cargo's version and compile Win32 resources for GNU x64 or MSVC ARM64."""
 from pathlib import Path
 import struct
 import subprocess
@@ -7,7 +7,6 @@ import tomllib
 
 ASSETS = Path(__file__).resolve().parent
 ROOT = ASSETS.parent
-STAGING = ROOT / '.local'
 DIRECTORY_FLAG = 0x80000000
 ADDR32NB = 3  # IMAGE_REL_AMD64_ADDR32NB
 RESOURCE_TYPES = {3, 14, 16, 24}  # icon, icon group, version, manifest
@@ -21,14 +20,17 @@ def aligned(n):
     return (n + 3) & ~3
 
 
-def compile_templates(zig, version):
+def compile_templates(stage, version, arm64):
+    manifest = (stage / 'BlinkView.manifest').relative_to(ROOT).as_posix()
     for name in ('BlinkView.manifest', 'BlinkView.rc'):
         text = (ASSETS / name).read_text('utf8').replace('@VERSION@', version)
-        value = version.replace('.', ',') + ',0'
-        (STAGING / name).write_text(text.replace('@VERSION_TUPLE@', value), encoding='utf8')
-    subprocess.run([zig, 'rc', '/fo', 'assets/BlinkView.res', '.local/BlinkView.rc'],
-                   cwd=ROOT, check=True)
-    return (ASSETS / 'BlinkView.res').read_bytes()
+        text = text.replace('@VERSION_TUPLE@', version.replace('.', ',') + ',0')
+        text = text.replace('@ARCH@', 'arm64' if arm64 else 'amd64')
+        (stage / name).write_text(text.replace('@MANIFEST@', manifest), encoding='utf8')
+    rc = ['rc.exe', '/nologo'] if arm64 else [sys.argv[1], 'rc']
+    result = (stage if arm64 else ASSETS) / 'BlinkView.res'
+    subprocess.run([*rc, '/fo', result, stage / 'BlinkView.rc'], cwd=ROOT, check=True)
+    return result.read_bytes()
 
 
 def resource_tree(data):
@@ -86,14 +88,17 @@ def coff(tree):
 
 
 def main():
-    STAGING.mkdir(exist_ok=True)
+    arm64 = sys.argv[1:] == ['--arm64']
+    stage = ROOT / ('.local/arm64' if arm64 else '.local')
+    stage.mkdir(parents=True, exist_ok=True)
     version = tomllib.loads((ROOT / 'Cargo.toml').read_text('utf8'))['package']['version']
     fields = version.split('.')
     if len(fields) != 3 or not all(n.isdigit() and int(n) < 65536 for n in fields):
         raise ValueError('The Windows version requires three numeric components')
-    tree = resource_tree(compile_templates(sys.argv[1], version))
-    (ASSETS / 'ui.o').write_bytes(coff(tree))
-    (STAGING / 'resource-version').write_text(version, encoding='utf8')
+    tree = resource_tree(compile_templates(stage, version, arm64))
+    if not arm64:
+        (ASSETS / 'ui.o').write_bytes(coff(tree))
+    (stage / 'resource-version').write_text(version, encoding='utf8')
     print('Resource object', version)
 
 

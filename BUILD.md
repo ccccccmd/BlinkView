@@ -46,3 +46,21 @@ The build downloads Zig 0.14.1, libjpeg-turbo 3.2.2, the Rust 1.101.0 target arc
 构建脚本固定时间戳，映射本机路径，并将三个 Windows 导入库放在构建目录下，以免 Rust 安装路径改变链接顺序。可用 `-ExpectedSha256` 对照已知版本核验程序。
 
 For the bilingual site and deployment workflow see [Website](docs/website.md). 官网构建与部署见[网站说明](docs/website.md)。
+
+## Windows ARM64 experiment · ARM64 实验分支
+
+Use a clean Windows 11 ARM64 checkout with Visual Studio C++ tools for ARM64, the Windows SDK, Edge, 7-Zip on PATH, PowerShell 7, Python 3.12+, Node.js and rustup. Run the build in its own PowerShell process to keep the MSVC environment separate from x64 builds.
+
+请在 Windows 11 ARM64 上用干净的源码目录构建。需要 Visual Studio ARM64 C++ 工具、Windows SDK、Edge、可从命令行调用的 7-Zip、PowerShell 7、Python 3.12 及以上版本、Node.js 和 rustup。用独立的 PowerShell 进程运行脚本，避免影响 x64 工具链。
+
+~~~powershell
+rustup toolchain install 1.101.0-aarch64-pc-windows-msvc --profile minimal --component rustfmt --component clippy
+rustup run 1.101.0-aarch64-pc-windows-msvc pwsh -NoProfile -File scripts/arm64.ps1
+$viewer = 'target/aarch64-pc-windows-msvc/release/BlinkView.exe'
+python bench/arm64.py $viewer
+python bench/smoke.py $viewer --renderer auto,gdi
+~~~
+
+[Experimental CI](.github/workflows/arm64.yml) runs only on pushes to `experiment/windows-arm64`. It checks the native process, exercises the viewer with generated images and compares the x64 executable against v1.1.0. Hosted timings are diagnostic. The workflow publishes no packages.
+
+[实验 CI](.github/workflows/arm64.yml) 仅在推送到 `experiment/windows-arm64` 时运行。它检查 ARM64 原生进程，用合成图片测试看图操作，并核对 x64 程序与 v1.1.0 的 SHA-256。共享运行器上的耗时仅供排查问题。实验流程不发布任何安装包或程序。

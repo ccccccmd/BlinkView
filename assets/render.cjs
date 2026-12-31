@@ -82,7 +82,8 @@ async function makeIcon(page) {
 }
 
 async function main() {
-  const browser = await chromium.launch({ headless: true });
+  const channel = process.argv.includes('--edge') ? 'msedge' : undefined;
+  const browser = await chromium.launch({ headless: true, channel });
   try {
     const page = await browser.newPage();
     if (!process.argv.includes('--icon-only')) {
