@@ -229,11 +229,13 @@ fn one_wheel_step_uses_the_display_tolerance_at_125_percent_dpi() {
     let photo = open(name, Goal::Open(port), 0);
     let fitted = open(name, Goal::Fit(port), 0);
     assert!(photo.cost() <= fitted.cost());
-    if is_x86_feature_detected!("ssse3") && is_x86_feature_detected!("bmi2") {
-        assert!(photo.bitmap.encoded());
-        assert!(photo.covers(src.bounds(), step));
-        assert!(photo.bitmap.bgra() == open(name, Goal::Tile(src.bounds(), 0.25), 0).bitmap.pixels);
+    #[cfg(target_arch = "x86_64")]
+    if !(is_x86_feature_detected!("ssse3") && is_x86_feature_detected!("bmi2")) {
+        return;
     }
+    assert!(photo.bitmap.encoded());
+    assert!(photo.covers(src.bounds(), step));
+    assert!(photo.bitmap.bgra() == open(name, Goal::Tile(src.bounds(), 0.25), 0).bitmap.pixels);
 }
 
 #[test]

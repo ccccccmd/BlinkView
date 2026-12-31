@@ -1,7 +1,7 @@
-//! Keep the scaled JPEG grid if it fits in the original fitted buffer budget.
-//! Each row can be restored separately for clipping, zooming and GPU upload.
+//! Restore scaled JPEG rows independently within the fitted buffer budget.
 use super::{Bitmap, Failure, Ordering, Result, SEQ};
 use crate::{geometry::Size, raster::Reducer};
+#[cfg_attr(target_arch = "aarch64", path = "rows/arm64.rs")]
 mod delta;
 
 pub(super) struct RowIndex {
@@ -62,7 +62,7 @@ impl Candidate {
         }
         let bound = (self.cursor + 4 * row.len() + 32).min(self.limit);
         b.pixels.resize(bound, 0);
-        // SAFETY: construction required SSSE3 and BMI2.
+        // SAFETY: construction checked CPU support for the selected codec.
         let Some(bytes) = (unsafe { delta::encode(row, &mut b.pixels[self.cursor..]) }) else {
             return false;
         };
@@ -105,7 +105,7 @@ impl Candidate {
         let mut r = Reducer::with_output(input, b);
         let mut row = vec![[0; 4]; input.w as usize];
         for (y, &offset) in index.offsets.iter().enumerate() {
-            // SAFETY: construction required SSSE3 and BMI2 and the row
+            // SAFETY: construction checked CPU support and the row
             // index only describes complete, internally encoded blocks.
             unsafe { delta::decode(r.unread(self.gap + offset as usize)?, &mut row) }
             if !r.push(y as u32, row.as_flattened()) {
@@ -137,7 +137,7 @@ impl Bitmap {
     }
     pub(super) fn restore(&self, y: usize, out: &mut [[u8; 4]]) {
         let at = self.rows.as_ref().unwrap().offsets[y] as usize;
-        // SAFETY: only Candidate creates an index, after checking both CPU features.
+        // SAFETY: only Candidate creates an index, after checking CPU support.
         unsafe { delta::decode(&self.pixels[at..], out) }
     }
     pub(crate) fn fitted(&self) -> Result<Bitmap> {
@@ -157,6 +157,34 @@ impl Bitmap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use delta::{available, decode, encode};
+
+    #[test]
+    fn lossless_across_wraps_tails_and_short_buffers() {
+        if !available() {
+            return;
+        }
+        for width in [1, 7, 8, 9, 15, 16, 17, 129, 1500, 2048] {
+            for step in [0, 1, 2, 7, 11, 19, 33, 65, 127, 128, 201, 255] {
+                let row: Vec<_> = (0..width)
+                    .map(|x| {
+                        let v = (x * step) as u8;
+                        [v, v.rotate_left(3), v.wrapping_mul(19), 255]
+                    })
+                    .collect();
+                let mut data = vec![0; width * 4 + 32];
+                let mut out = vec![[0; 4]; width];
+                // SAFETY: the CPU check above gates both functions.
+                unsafe {
+                    let size = encode(&row, &mut data).unwrap();
+                    decode(&data[..size + 8], &mut out);
+                    assert!(encode(&row, &mut []).is_none());
+                }
+                assert_eq!(row, out);
+            }
+        }
+    }
+
     #[test]
     fn bounded_grid_handles_tails_incomplete_rows_and_mixed_entropy() {
         if !delta::available() {

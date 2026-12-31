@@ -1,6 +1,6 @@
-//! For modest scale changes, four bilinear samples span at most eight
-//! pixels. Plan one contiguous load and a shuffle per group, once per draw.
+//! Plan one eight-pixel load per four bilinear samples at modest scales.
 use super::{Pixel, Tap, horizontal};
+#[cfg(target_arch = "x86_64")]
 use core::arch::x86_64::*;
 
 struct Group {
@@ -19,7 +19,7 @@ impl Plan {
         let fast = input >= 8
             && u64::from(input) <= output as u64 * 2
             && width >= 16
-            && is_x86_feature_detected!("avx2");
+            && supports_grouped_loads();
         let count = if fast { width / 4 } else { 0 };
         let mut groups = Vec::with_capacity(count as usize);
         let tap = |x| Tap::new(first + x, input, output);
@@ -46,13 +46,13 @@ impl Plan {
     pub(super) fn apply(&self, dst: &mut [Pixel], src: &[Pixel]) {
         let (blocks, rest) = dst.split_at_mut(self.groups.len() * 4);
         if !self.groups.is_empty() {
-            // SAFETY: only new() can populate groups after detecting AVX2.
+            // SAFETY: new() populates groups only when the CPU supports run().
             unsafe { run(blocks.as_chunks_mut::<4>().0, src, &self.groups) }
         }
         horizontal(rest, src, &self.tail);
     }
 }
-
+#[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
 unsafe fn run(out: &mut [[Pixel; 4]], src: &[Pixel], groups: &[Group]) {
     let zero = _mm256_setzero_si256();
@@ -76,6 +76,53 @@ unsafe fn run(out: &mut [[Pixel; 4]], src: &[Pixel], groups: &[Group]) {
         let opaque = _mm_or_si128(packed, _mm_set1_epi32(-16777216));
         // SAFETY: dst contains exactly 16 bytes.
         unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), opaque) }
+    }
+}
+
+#[inline(always)]
+fn supports_grouped_loads() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        is_x86_feature_detected!("avx2")
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        cfg!(target_feature = "neon")
+    }
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn run(out: &mut [[Pixel; 4]], src: &[Pixel], groups: &[Group]) {
+    use core::arch::aarch64::*;
+    for (dst, g) in out.iter_mut().zip(groups) {
+        let i = g.start as usize;
+        let pixels = &src[i..i + 8];
+        // SAFETY: the checked slice contains eight contiguous BGRA pixels.
+        let table = unsafe { vld1q_u8_x2(pixels.as_ptr().cast()) };
+        let gather = |indices: [u8; 4]| {
+            // Expand pixel indices to four consecutive byte indices per pixel.
+            let lanes = indices.map(|x| u32::from(x) * 0x0404_0404 + 0x0302_0100);
+            // SAFETY: four u32 lanes contain exactly 16 initialized indices.
+            vqtbl2q_u8(table, unsafe { vld1q_u8(lanes.as_ptr().cast()) })
+        };
+        let [l0, l1, r0, r1, l2, l3, r2, r3] = g.indices;
+        let left = gather([l0, l1, l2, l3]);
+        let right = gather([r0, r1, r2, r3]);
+        let weights = g.weights.map(|w| [w; 4]);
+        // SAFETY: the weights array contains four bytes per pixel.
+        let t = unsafe { vld1q_u8(weights.as_ptr().cast()) };
+        let blend = |l, r, w| {
+            let base = vshlq_n_u16::<8>(vmovl_u8(l));
+            let delta = vsubl_u8(r, l);
+            vrshrn_n_u16::<8>(vmlaq_u16(base, delta, vmovl_u8(w)))
+        };
+        let lo = blend(vget_low_u8(left), vget_low_u8(right), vget_low_u8(t));
+        let hi = blend(vget_high_u8(left), vget_high_u8(right), vget_high_u8(t));
+        let alpha = vreinterpretq_u8_u32(vdupq_n_u32(0xff00_0000));
+        let bgra = vorrq_u8(vcombine_u8(lo, hi), alpha);
+        // SAFETY: dst contains exactly four writable BGRA pixels.
+        unsafe { vst1q_u8(dst.as_mut_ptr().cast(), bgra) }
     }
 }
 
