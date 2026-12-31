@@ -17,6 +17,7 @@ env:
   PYTHONUTF8: '1'
   PYTHONDONTWRITEBYTECODE: '1'
   PYTHONUNBUFFERED: '1'
+  ARM_PREVIOUS: 3f0f90bbe02c8e0952f923534ab63379fa78748c
   ARM_BASE: 375c89c70a22f6d0ec545c1d89bcf2bc3582d483
   X64_BASE: de0f976555bd1b9b8a4428043a5104180419ad7938bc8f5f62f6ccd04d6ed328
   MODE: ${{ github.event_name == 'push' && github.ref_type == 'branch' && 'quick' || 'full' }}
@@ -111,5 +112,34 @@ jobs:
           path: |
             ${{ runner.temp }}/measurements/*.json
             ${{ runner.temp }}/measurements/*.csv
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Check out the ARM64 decoder before the scan changes
+        if: matrix.arch == 'ARM64' && github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.ARM_PREVIOUS }}
+          path: .local/previous
+          persist-credentials: false
+      - name: Build the previous ARM64 decoder on this runner
+        if: matrix.arch == 'ARM64' && github.event_name == 'workflow_dispatch'
+        run: ./.local/previous/scripts/arm64.ps1
+      - name: Check JPEG latency, memory and zoom against the previous ARM64 decoder
+        if: matrix.arch == 'ARM64' && github.event_name == 'workflow_dispatch'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:ARM_BASE = $env:ARM_PREVIOUS
+          $old = ".local\previous\$env:VIEWER"
+          python bench/arm64.py $old
+          python bench/ci.py --mode jpeg --arch ARM64 --baseline $old --candidate $env:VIEWER --out "$env:RUNNER_TEMP\jpeg"
+      - name: Retain the JPEG comparison
+        if: matrix.arch == 'ARM64' && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: measurements-previous
+          path: |
+            ${{ runner.temp }}/jpeg/*.json
+            ${{ runner.temp }}/jpeg/*.csv
           if-no-files-found: error
           retention-days: 7

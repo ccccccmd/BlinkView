@@ -42,9 +42,13 @@ A folder scan stores one parent path and sorted names. A shared prefix is compar
 
 ### Windows ARM64 experiment · ARM64 实验分支
 
-The [ARM64 decoder](../codec/progressive_arm64.h) keeps one working band per JPEG component. It stores DC values separately. Between AC scans it packs each group of 16 coefficients at its smallest supported width, with a raw fallback for dense bands. The original per-image limit still applies to the uncompressed dimensions. Only the pages needed for each band are committed. Temporary storage belongs to the current decode.
+For progressive JPEGs starting with a shared DC scan, the [ARM64 scan reader](../codec/scans_arm64.h) can keep up to twelve subsequent libjpeg cursors over a single compressed input of at most 8 MiB. It replays the frame and table headers, then advances each scan in order over a shared band before the inverse DCT. Each cursor checks the previous scan’s coefficient precision. The original decoder owns preview and output. The input snapshot, cursors and coefficient storage are freed on success, error or cancellation.
 
-[ARM64 解码器](../codec/progressive_arm64.h) 为每个 JPEG 分量保留一个工作区，单独保存直流系数。相邻扫描之间，每 16 个交流系数按实际范围无损压缩。压缩后更大的数据带直接保存原值。解码前仍按未压缩尺寸检查内存上限，解码时按需提交内存页。解码结束或取消时释放临时存储。
+对于以全分量直流扫描开始的渐进式 JPEG，[ARM64 扫描读取器](../codec/scans_arm64.h) 在最多 8 MiB 的压缩输入上为后续至多 12 轮扫描分别保留 libjpeg 读取位置。各轮按文件顺序更新同一带的系数，经过精度检查后再做反变换。预览和最终输出由原解码器负责。成功、取消或失败都会释放临时内存。
+
+For other scan layouts or larger inputs, the [ARM64 decoder](../codec/progressive_arm64.h) keeps one working band per JPEG component. It stores DC values separately. Between AC scans it packs each group of 16 coefficients at its smallest supported width, with a raw fallback for dense bands. The original per-image limit still applies to the uncompressed dimensions. Only the pages needed for each band are committed. Temporary storage belongs to the current decode.
+
+其他布局或更大的输入沿用原路径。[ARM64 解码器](../codec/progressive_arm64.h) 为每个 JPEG 分量保留一个工作区，单独保存直流系数。相邻扫描之间，每 16 个交流系数按实际范围无损压缩。压缩后更大的数据带直接保存原值。解码前仍按未压缩尺寸检查内存上限，解码时按需提交内存页。解码结束或取消时释放临时存储。
 
 For the first wheel step, the [row index](../src/pixels/rows.rs) may refer to an earlier row only after a full byte comparison. The decoder tries up to twice the fitted width and height within the fitted image budget. If the grid does not fit, it replays the retained rows into the original allocation and requests detail on demand.
 

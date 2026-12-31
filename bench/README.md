@@ -50,6 +50,10 @@ x64 直接下载 v1.1.0 便携版并校验压缩包和程序。两份程序完�
 
 快测覆盖三张 2400 万像素 JPEG，每项五轮。全量增加 PNG、WebP、交互与目录压力测试，每张图用 25 个新进程测启动分位数，文件已有缓存。海岸样图由官网照片放大生成。单格放大分别记录首帧和采样像素稳定的时间，内存另测。完整数据以 CSV 和 JSON 保留七天。构建、采样校验、缓存或句柄上限检查失败会中止任务。共享机器上的耗时与内存差异会提示复核，发布前需在固定环境复测。
 
+On manual runs the ARM64 runner also compares JPEGs against the previous low-memory decoder at `3f0f90bbe02c`. This pair runs separately after the main suite. It includes a lossless progressive transcode of the coastal JPEG. Use the candidate measured in each pair when calculating changes.
+
+手动全量测试还会在同一台 ARM64 运行器上，以此前的低内存版本 `3f0f90bbe02c` 单独复测 JPEG，额外覆盖海岸照片无损转为渐进式编码后的表现。两组独立交错测量，分别使用各自的候选数据计算差值。
+
 ## Regression checks · 多版本回归检查
 
 Run this locally with previously built executables. Work on the same computer and keep the monitor settings fixed. Each metric uses the lowest value across all reference builds in this run. A fresh output directory keeps prior results intact.

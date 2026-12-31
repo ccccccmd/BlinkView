@@ -38,6 +38,19 @@ class HostedChecks(unittest.TestCase):
         self.assertIn('first_ms | 3.000 | 3.000', text)
         self.assertNotIn('P95', text)
 
+    def test_jpeg_report_uses_the_separate_startup_pass(self):
+        self.meta['mode'] = 'jpeg'
+        rows = [dict(r, run=r['run'] + n * 5, first_ms=n + 10, full_ms=n + 15, settled=0)
+                for n in range(5) for r in self.rows]
+        self.write('startup', rows)
+        text = ci.report(self.out, self.meta)
+        self.assertIn('first_ms P95 | 14.000 | 14.000', text)
+        self.assertIn('private_mib | 5.000 | 5.000', text)
+        rows[0]['settled'] = 1
+        self.write('startup', rows)
+        with self.assertRaises(ValueError):
+            ci.report(self.out, self.meta)
+
     def test_checks_zoom_against_startup(self):
         rows = [r for r in self.rows if r['sample'] == ci.PHOTOS[0]]
         for field, value in [('width', 901), ('sha256', 'changed'), ('stable_ms', 0)]:

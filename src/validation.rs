@@ -315,3 +315,23 @@ fn progressive_bands_match_sequential_pixels_through_the_last_partial_mcu() {
         assert!(image.bitmap.pixels == reference.bitmap.pixels, "{sampling}");
     }
 }
+
+#[cfg(target_arch = "aarch64")]
+#[test]
+fn photo_scans_match_at_fit_and_at_the_first_zoom_step() {
+    let port = Size::new(901, 592);
+    for goal in [Goal::Fit(port), Goal::Open(port)] {
+        let reference = open("coast-24MP.jpg", goal, 0);
+        for name in ["progressive", "restart", "many"] {
+            let path = sample(&format!("coast-{name}.jpg"));
+            let partial = Cell::new(false);
+            let frame = Decoder::default()
+                .decode(&path, goal, 0, &|| false, &|view| partial.set(view.partial))
+                .unwrap();
+            assert!(partial.get());
+            assert_eq!(frame.bitmap.size, reference.bitmap.size);
+            assert_eq!(frame.cost(), reference.cost());
+            assert!(frame.bitmap.bgra() == reference.bitmap.bgra(), "{name}");
+        }
+    }
+}

@@ -67,15 +67,19 @@ def benchmark(args, meta):
             print('::notice::Identical executables. Review the runner variation in the summary.')
     else:
         out.mkdir(exist_ok=False, parents=True)
+        if args.mode == 'jpeg':
+            run('startup', 'startup', '--trace-only', '--controls', '--runs', '25',
+                *(samples / name for name in meta['samples']))
         run('startup', 'memory', '--trace-only', '--controls', '--settle', '--runs', '5',
-            *(samples / name for name in PHOTOS))
+            *(samples / name for name in meta['samples']))
 
-    for photo in PHOTOS:
+    for photo in meta.get('photos', PHOTOS):
         run('zoom', photo + '-zoom', '--runs', str(meta['zoom_runs']), samples / photo)
         run('zoom', photo + '-memory', '--runs', '5', '--memory', samples / photo)
 
 
 def report(out, meta):
+    detailed = meta['mode'] != 'quick'
     full = meta['mode'] == 'full'
     same = meta['binaries']['base'] == meta['binaries']['candidate']
     samples = meta['samples']
@@ -106,9 +110,12 @@ def report(out, meta):
     results = []
     if full:
         results = json.loads((out / 'comparison.json').read_text(encoding='utf8'))
+    if detailed:
         start = read(out / 'startup.csv')
         check_size(start)
         validate(start, LABELS, 25, samples)
+        if any(r['settled'] != '0' or float(r['full_ms']) < float(r['first_ms']) for r in start):
+            raise ValueError('invalid startup sampling point')
     else:
         start = memory
 
@@ -122,14 +129,14 @@ def report(out, meta):
         times = [r for r in start if r['sample'] == photo]
         settled = [r for r in memory if r['sample'] == photo]
         for metric in ('first_ms', 'full_ms'):
-            show(photo, metric, add('open', photo, times, metric, 25 if full else 5))
-            if full:
+            show(photo, metric, add('open', photo, times, metric, 25 if detailed else 5))
+            if detailed:
                 show(photo, metric + ' P95', add('open', photo, times, metric, 25, 95))
         for metric in ('private_mib', 'peak_mib', 'working_mib'):
             show(photo, metric, add('settled', photo, settled, metric, 5))
 
     section('One wheel step · 单格放大')
-    for photo in PHOTOS:
+    for photo in meta.get('photos', PHOTOS):
         for suffix, count, fields in [('zoom', meta['zoom_runs'], ('first_ms', 'stable_ms')),
                                       ('memory', 5, ('private_mib', 'peak_mib'))]:
             rows = read(out / f'{photo}-{suffix}.csv')
@@ -175,7 +182,7 @@ def report(out, meta):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mode', choices=['quick', 'full'], required=True)
+    parser.add_argument('--mode', choices=['quick', 'jpeg', 'full'], required=True)
     parser.add_argument('--arch', choices=['x64', 'ARM64'], required=True)
     parser.add_argument('--baseline', type=Path, required=True)
     parser.add_argument('--candidate', type=Path, required=True)
@@ -183,8 +190,10 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     full = args.mode == 'full'
-    names = (*performance.SAMPLES, PHOTOS[1]) if full else PHOTOS
-    meta = dict(mode=args.mode, arch=args.arch, zoom_runs=12 if full else 5,
+    photos = (*PHOTOS, 'coast-progressive.jpg') if args.mode == 'jpeg' else PHOTOS
+    names = (*performance.SAMPLES, PHOTOS[1]) if full else photos
+    meta = dict(mode=args.mode, arch=args.arch, photos=photos,
+                zoom_runs=5 if args.mode == 'quick' else 12,
                 revision=os.environ.get('GITHUB_SHA', 'local')[:12],
                 reference='v1.1.0' if args.arch == 'x64' else os.environ['ARM_BASE'][:12],
                 samples={p: sha(args.samples / p) for p in names},
