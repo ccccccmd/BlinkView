@@ -8,6 +8,14 @@ struct ScanWork {
     int last, ok;
 };
 
+static int consume_scan(struct Scan *r,int last) {
+    if (jpeg_consume_input(&r->d)!=(last ? JPEG_SCAN_COMPLETED : JPEG_ROW_COMPLETED))
+        return 0;
+    if (!last) return 1;
+    const uint8_t *cursor=r->d.src->next_input_byte;
+    return cursor==r->end+(r->d.unread_marker ? 2 : 0);
+}
+
 /* A codec error must never jump across threads or past the join. */
 static int guarded_scan(struct Scan *r,int last) {
     jmp_buf trap;

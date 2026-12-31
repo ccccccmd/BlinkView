@@ -84,6 +84,10 @@ ARM64 使用 [NEON 行编码](../src/pixels/rows/arm64.rs)。两组色差都不�
 
 部分适窗画面每个像素只存三个颜色字节，每行补齐到四字节的倍数。分段缩放的 JPEG 在插值后保存 BGR，不透明的缩小版 WebP 和已经输出 24 位 BGR 的部分系统解码结果也可复用这种布局。等尺寸时 GDI 直接绘制，局部放大最多额外展开一行，Direct2D 每次最多转换并上传 32 行。缩放后的不透明 WIC 图块和 JPEG 局部区域也可以用 BGR。透明图和复制原图仍用 BGRA。
 
+The x64 [toolbar atlas](../src/paint/symbols/atlas.rs) stores one bit per mask pixel and one byte per nonzero alpha value. A cache miss expands one 48 × 48 mask on the stack. The source images, tinting and DPI sampling are unchanged.
+
+x64 的[工具栏图标](../src/paint/symbols/atlas.rs)用位图标记非透明像素，只为这些位置保留原始透明度值。缓存未命中时，在栈上还原一张 48 × 48 的蒙版。原图、着色和 DPI 采样方式保持不变。
+
 ## Local preferences · 本地设置
 
 The first image request starts before [preferences](../src/preferences.rs) load. A missing, malformed or oversized file falls back to built-in defaults. The [settings panel](../src/app/settings.rs) uses the viewer's existing drawing code and keeps edits in memory until Save replaces the settings file. Only the four options are persisted. A command-line language switch takes precedence at startup.

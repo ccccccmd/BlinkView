@@ -216,9 +216,8 @@ int bv_jpeg(const wchar_t *path,const struct Request *r,uint8_t *dst,
     setvbuf(f,NULL,_IONBF,0);
 #if defined(__x86_64__)
     /* At most one retry, before any decoded row reaches Rust. */
-    for (int tile=tile_candidate(r); ; tile=0)
+    for (int tile=tile_candidate(r); ; tile=0) {
 #endif
-    {
         struct Session s={0};
         struct BlockStore store={0};
 #if defined(__x86_64__)
@@ -241,5 +240,7 @@ int bv_jpeg(const wchar_t *path,const struct Request *r,uint8_t *dst,
 #endif
         fclose(f);
         return status;
+#if defined(__x86_64__)
     }
+#endif
 }

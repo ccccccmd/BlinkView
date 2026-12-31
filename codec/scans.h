@@ -2,15 +2,15 @@
  * once per scan. Keep independent libjpeg input cursors instead. Advance
  * them in order per component over one iMCU band, then let the original
  * decoder perform the IDCT and color conversion. No entropy decoding here. */
-#define BV_HEADER_LIMIT (64u << 10)
 #if defined(__x86_64__)
 #define BV_SCAN_LIMIT 32
-#define BV_INPUT_LIMIT (32u << 20)
 #define BV_HEADER_START 4096u
+#define BV_INPUT_LIMIT (32u << 20)
 #else
 #define BV_SCAN_LIMIT 12
 #define BV_INPUT_LIMIT (8u << 20)
 #endif
+#define BV_HEADER_LIMIT (64u << 10)
 
 struct Scan {
     struct jpeg_decompress_struct d;
@@ -25,14 +25,6 @@ struct Scan {
     void *(*small)(j_common_ptr,int,size_t);
 #endif
 };
-
-static int consume_scan(struct Scan *r,int last) {
-    if (jpeg_consume_input(&r->d)!=(last ? JPEG_SCAN_COMPLETED : JPEG_ROW_COMPLETED))
-        return 0;
-    if (!last) return 1;
-    const uint8_t *cursor=r->d.src->next_input_byte;
-    return cursor==r->end+(r->d.unread_marker ? 2 : 0);
-}
 
 #if defined(__x86_64__)
 #include "parallel_x64.h"
@@ -276,8 +268,15 @@ static int advance_scans(struct Session *s, JDIMENSION band) {
         return 1;
     }
 #endif
-    for (unsigned i=0; i<set->count; ++i)
-        if (!consume_scan(&set->scan[i],last)) return 0;
+    for (unsigned i=0; i<set->count; i++) {
+        struct Scan *r=&set->scan[i];
+        if (jpeg_consume_input(&r->d)!=(last ? JPEG_SCAN_COMPLETED : JPEG_ROW_COMPLETED))
+            return 0;
+        if (last) {
+            const uint8_t *cursor=r->d.src->next_input_byte;
+            if (cursor!=r->end+(r->d.unread_marker ? 2 : 0)) return 0;
+        }
+    }
     set->next++;
     return 1;
 }
@@ -305,15 +304,15 @@ static boolean preview_refill(j_decompress_ptr d) {
 
 static void scan_source(struct Session *s, FILE *file) {
     int64_t size=_filelengthi64(_fileno(file));
-#if defined(__x86_64__)
-    size_t initial=offsetof(struct Scans,header)+BV_HEADER_START;
-#else
-    size_t initial=sizeof(struct Scans);
-#endif
     if (size>=4 && size<=BV_INPUT_LIMIT) {
         struct Scans *set=VirtualAlloc(NULL,sizeof(*set)+(size_t)size,
                                        MEM_RESERVE,PAGE_READWRITE);
+#if defined(__x86_64__)
+        size_t initial=offsetof(struct Scans,header)+BV_HEADER_START;
         if (set && VirtualAlloc(set,initial,MEM_COMMIT,PAGE_READWRITE)) {
+#else
+        if (set && VirtualAlloc(set,sizeof(*set),MEM_COMMIT,PAGE_READWRITE)) {
+#endif
             /* Freshly committed pages are zero-filled. */
             set->input=(uint8_t *)(set+1);
             set->size=(size_t)size;
@@ -330,6 +329,7 @@ static void scan_source(struct Session *s, FILE *file) {
     file_source(&s->d,file);
 }
 
+#if defined(__x86_64__)
 /* Keep libjpeg's pending marker. Resume at the actual cursor, even if
  * the input buffer has read beyond it or the snapshot was extended. */
 static void resume_file(struct Session *s, size_t consumed) {
@@ -339,6 +339,7 @@ static void resume_file(struct Session *s, size_t consumed) {
     s->store->scans=NULL;
     close_scans(set);
 }
+#endif
 
 static int start_scans(struct Session *s) {
     struct BlockStore *store=s->store;
@@ -361,7 +362,12 @@ static int start_scans(struct Session *s) {
 #endif
     if (!store->count || !s->d.coef_bits || s->d.input_scan_number!=1 ||
         !extend_snapshot(set,set->size-set->loaded) || !index_scans(set,set->size)) {
-        resume_file(s,consumed);
+        /* Keep libjpeg's pending marker. Resume after the consumed bytes,
+         * not at the position reached by the input buffer's read-ahead. */
+        if (fseek(set->file,(long)consumed,SEEK_SET)) failed((j_common_ptr)s);
+        file_source(&s->d,set->file);
+        store->scans=NULL;
+        close_scans(set);
         return 0;
     }
     set->source.next_input_byte=set->input+consumed;
