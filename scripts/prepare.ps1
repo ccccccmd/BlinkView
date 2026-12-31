@@ -26,9 +26,9 @@ try {
         Copy-Item -LiteralPath "$unpacked\include\$header" -Destination "$out\include"
     }
     # The icon compiler rasterizes our own SVG paths locally.
-    node assets/render.cjs
+    node assets/render.cjs --jpeg-bench
     if ($LASTEXITCODE) { throw 'Install playwright-core with Chromium or point PWCORE at an existing install' }
     & .\rebuild-codec.ps1 -Zig $Zig
-    python scripts/fixtures.py
+    python scripts/fixtures.py --variants
     if ($LASTEXITCODE) { throw 'Synthetic fixtures failed' }
 } finally { Pop-Location }

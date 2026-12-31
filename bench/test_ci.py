@@ -12,7 +12,7 @@ class HostedChecks(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.out = Path(tmp.name)
-        self.meta = dict(mode='quick', arch='x64', reference='v1.1.0', revision='test',
+        self.meta = dict(mode='quick', arch='x64', reference='v1.2.0', revision='test',
                          binaries=dict(base='abc', candidate='abc'), zoom_runs=5,
                          samples={p: p for p in ci.PHOTOS})
         self.rows = [dict(label=label, run=i, sample=name, sha256=name, gpu=0,
@@ -33,6 +33,7 @@ class HostedChecks(unittest.TestCase):
 
     def test_identity_and_first_paint_counts(self):
         text = ci.report(self.out, self.meta)
+        self.assertIn('v1.2.0 → test', text)
         self.assertIn('Identical executables', text)
         self.assertIn('5/5 | 5/5', text)
         self.assertIn('first_ms | 3.000 | 3.000', text)

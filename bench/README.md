@@ -42,17 +42,13 @@ A push to `experiment/performance-ci` runs a quick comparison on x64 and native 
 gh workflow run ci.yml --ref experiment/performance-ci -f performance=true
 ~~~
 
-- **x64** downloads the [v1.1.0 portable release](https://github.com/ccccccmd/BlinkView/releases/tag/v1.1.0) and checks both SHA-256 hashes. Identical executables provide a control for runner noise. **ARM64** uses the first native build at `375c89c70a22`. Compare within one job only. Both programs use the same images, viewport and renderer.
-- **Quick** measures three 24 MP JPEGs in five rounds. **Full** adds PNG and WebP, uses 25 fresh processes per image for P50/P95, and includes motion, keyboard and directory stress. Files are warmed. The coast photo is enlarged from the site's WebP. One wheel step records the first and last visibly changed paint from sampled scanlines. Memory is measured separately without external paints.
+- Each runner downloads its own [v1.2.0 portable release](https://github.com/ccccccmd/BlinkView/releases/tag/v1.2.0). It checks the archive and executable SHA-256 hashes before launching the viewer. Compare within one job only. Identical binaries measure runner variation.
+- **Quick** measures four 24 MP JPEGs in five rounds. **Full** adds PNG and WebP, uses 25 fresh processes per image for P50/P95, and includes motion, keyboard and directory stress. File data is warm. The JPEGs pair a synthetic pattern and an enlarged coastal photo with their progressive counterparts. The zoom test compares the first sampled paint with the first stable paint after one wheel step. Memory runs omit external paints.
 - The job summary shows both measurements and relative changes. Raw CSV and JSON files expire after seven days. Failed validation, a cache or handle limit violation, or a failed build stops the job. Timing and memory shifts on hosted machines are warnings. Review them on a fixed machine before publishing.
 
-x64 直接下载 v1.1.0 便携版并校验压缩包和程序。两份程序完全相同时，差异用来估计环境波动。ARM64 以首个原生实验提交 `375c89c70a22` 为基准。只看同一任务内的配对差值，两种架构使用不同机器。
+x64 与 ARM64 分别下载对应架构的 v1.2.0 便携版，启动前校验压缩包和程序的 SHA-256。只在同一任务内比较相同图片和窗口。两份程序完全相同时，差异反映环境波动。
 
-快测覆盖三张 2400 万像素 JPEG，每项五轮。全量增加 PNG、WebP、交互与目录压力测试，每张图用 25 个新进程测启动分位数，文件已有缓存。海岸样图由官网照片放大生成。单格放大分别记录首帧和采样像素稳定的时间，内存另测。完整数据以 CSV 和 JSON 保留七天。构建、采样校验、缓存或句柄上限检查失败会中止任务。共享机器上的耗时与内存差异会提示复核，发布前需在固定环境复测。
-
-On manual runs the ARM64 runner also compares JPEGs against the previous low-memory decoder at `3f0f90bbe02c`. This pair runs separately after the main suite. It includes a lossless progressive transcode of the coastal JPEG. Use the candidate measured in each pair when calculating changes.
-
-手动全量测试还会在同一台 ARM64 运行器上，以此前的低内存版本 `3f0f90bbe02c` 单独复测 JPEG，额外覆盖海岸照片无损转为渐进式编码后的表现。两组独立交错测量，分别使用各自的候选数据计算差值。
+快测覆盖四张 2400 万像素 JPEG，每项五轮。合成图和放大的海岸照片各有顺序与渐进两种编码。全量增加 PNG、WebP、交互与目录压力测试，每张图用 25 个新进程测启动分位数，文件已有缓存。单格放大分别记录首次采样和采样像素稳定的时间，内存另测。完整数据以 CSV 和 JSON 保留七天。构建、采样校验、缓存或句柄上限检查失败会中止任务。共享机器上的耗时与内存差异会提示复核，发布前需在固定环境复测。
 
 ## Regression checks · 多版本回归检查
 
