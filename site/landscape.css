@@ -82,6 +82,7 @@
 .actions .btn--secondary { color: white }
 .actions .btn-row { gap: 26px }
 .actions .btn--primary svg { width: 19px }
+.release a { color: inherit; text-decoration: underline; text-underline-offset: 3px }
 .release { font-size: 14px; color: #f0f4fa; opacity: .94; letter-spacing: .008em; margin-top: 16px }
 .thumbs { grid-column: 8 / -1; align-self: center; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px }
 .thumbs button { width: 100%; aspect-ratio: 1.55; position: relative; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 14px #0002 }

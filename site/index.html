@@ -84,8 +84,11 @@ $page_meta
           <div class="actions">
             <p class="hero__lead">$headline</p>
             <div class="btn-row">
+              <div class="btn-row">
               <a class="btn btn--primary" href="$download_link"><svg aria-hidden="true"><use href="#$action_icon"/></svg>$action</a>
-              <a class="btn btn--secondary" href="$portable_link">$portable<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+              $arm_setup
+            </div>
+              <a class="btn btn--secondary" href="$alternative_link">$alternative<svg aria-hidden="true"><use href="#arrow"/></svg></a>
             </div>
             <p class="release">$info</p>
           </div>
@@ -152,7 +155,10 @@ $page_meta
           </div>
           <div>
             <h3><svg aria-hidden="true"><use href="#folder"/></svg>$zip</h3><p>$zip_note</p>
-            <a class="btn btn--secondary" href="$portable_link">$portable<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+            <div class="btn-row">
+              <a class="btn btn--secondary" href="$portable_link">$portable<svg aria-hidden="true"><use href="#arrow"/></svg></a>
+              $arm_zip
+            </div>
           </div>
         </div>
         <div class="qa">

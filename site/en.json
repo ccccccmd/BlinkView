@@ -1,6 +1,6 @@
 {
   "title": "Image viewer for Windows 10 and 11",
-  "description": "Browse photos, zoom in and read tall screenshots with BlinkView, a free, open-source viewer for Windows 10 and 11 (x64). Tested on Windows 11 only.",
+  "description": "Browse photos, zoom in and read tall screenshots with BlinkView, a free, open-source viewer for Windows 11 on x64 and ARM64. Windows 10 is x64 only and untested.",
   "skip": "Skip to content",
   "navigation": "Main navigation",
   "features": "Features",
@@ -10,6 +10,8 @@
   "headline": "An image viewer for Windows",
   "lead": "The wheel zooms by default. Prefer to scroll through photos? Press S to change it.",
   "action": "Download for Windows",
+  "get_x64": "Download x64",
+  "get_arm": "ARM64",
   "portable": "Portable ZIP",
   "build": "Build from source",
   "guide": "Read the guide",
@@ -68,7 +70,7 @@
     "Small pattern"
   ],
   "start": "Two ways to run BlinkView",
-  "compatibility": "Tested on Windows 11 x64. Windows 10 x64 (version 1607 or later) is untested.",
+  "compatibility": "Choose x64 for Intel or AMD PCs and ARM64 for Windows 11 on Arm. Both builds were tested on Windows 11. Windows 10 x64 requires version 1607 or later and remains untested.",
   "installer": "Windows installer",
   "setup_note": "Install for yourself or, with admin approval, for everyone. To upgrade, close BlinkView and keep the same scope and folder.",
   "zip": "Portable edition",

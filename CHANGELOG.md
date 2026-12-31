@@ -1,5 +1,25 @@
 # Changelog · 更新记录
 
+## 1.2.0
+
+### Native Windows on Arm support
+
+BlinkView now runs natively on Windows 11 ARM64. The ARM64 decoder shows a preview of large progressive JPEGs, then processes the remaining scans in small bands to limit peak memory. Where the image fits the memory budget, one wheel step can show detail without decoding the file again.
+
+- **Intel or AMD PCs** · Choose `win-x64`. The x64 viewing and decoding paths are unchanged.
+- **Windows 11 on Arm** · Choose `win-arm64`. Both architectures have an installer and a portable ZIP.
+
+Close BlinkView before upgrading. Keep the same installation scope and folder, or extract the portable ZIP to a new folder. Tested on Windows 11. Windows 10 x64 version 1607 or later remains untested. The app and installers are unsigned. Check the download against `SHA256SUMS.txt`.
+
+### 原生支持 Windows 11 ARM64
+
+ARM64 版打开大幅渐进式 JPEG 时，先显示预览，再分块处理后续扫描，降低峰值内存。内存允许时，滚轮放大一格就能看到清晰细节，无需重新解码。
+
+- **英特尔或 AMD 电脑** · 选 `win-x64`。x64 版沿用原来的看图和解码逻辑。
+- **搭载 ARM 处理器的 Windows 11 电脑** · 选 `win-arm64`。两种架构都提供安装版和便携版。
+
+升级前请关闭 BlinkView，沿用原来的安装范围和目录。便携版请解压到新文件夹。两个版本均已在 Windows 11 上实测。Windows 10 仅限 x64，需 1607 或更高版本，尚未实测。程序和安装包尚未签名，请用 `SHA256SUMS.txt` 核对下载文件。
+
 ## 1.1.0
 
 ### What’s new
