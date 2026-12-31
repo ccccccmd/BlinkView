@@ -40,14 +40,27 @@ jobs:
           python bench/controls.py $env:VIEWER
           python bench/reading.py $env:VIEWER
           python bench/preferences.py $env:VIEWER
-      - name: Sample startup and one wheel step on the hosted runner
+      - name: Check out the initial ARM64 experiment for a paired comparison
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 375c89c70a22f6d0ec545c1d89bcf2bc3582d483
+          path: .local/reference
+          persist-credentials: false
+      - name: Build the reference on this runner
+        run: ./.local/reference/scripts/arm64.ps1
+      - name: Compare startup and zoom against the same images and viewport
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $app = "arm64=$env:VIEWER"
+          $apps = @('--exe', "before=.local\reference\$env:VIEWER", '--exe', "after=$env:VIEWER")
           $photo = 'tests/samples/lake-24MP-seq.jpg'
-          python bench/startup.py --exe $app --runs 5 --settle --out "$env:RUNNER_TEMP\startup.csv" tests/samples/screen-4k.png $photo tests/samples/lake-24MP.jpg
-          python bench/zoom.py --exe $app --runs 5 --out "$env:RUNNER_TEMP\zoom.csv" $photo
-          python bench/zoom.py --exe $app --memory --runs 5 --out "$env:RUNNER_TEMP\memory.csv" $photo
+          $coast = 'tests/samples/coast-24MP.jpg'
+          python bench/startup.py @apps --runs 7 --settle --out "$env:RUNNER_TEMP\startup.csv" $photo $coast tests/samples/lake-24MP.jpg
+          foreach ($file in $photo, $coast) {
+              $name = Split-Path -LeafBase $file
+              Write-Host "One wheel step on $name"
+              python bench/zoom.py @apps --runs 9 --out "$env:RUNNER_TEMP\$name-zoom.csv" $file
+              python bench/zoom.py @apps --runs 5 --memory --out "$env:RUNNER_TEMP\$name-memory.csv" $file
+          }
 
   x64:
     name: Windows x64 binary identity

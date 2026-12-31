@@ -104,10 +104,16 @@ def main():
                 rows.append(row)
                 writer.writerow(row)
                 f.flush()
+    sizes = {(row['width'], row['height']) for row in rows}
+    if len(sizes) != 1:
+        raise ValueError(f'Mismatched window sizes: {sizes}')
+    print(args.image.name, 'client', *next(iter(sizes)), 'runs', args.runs)
     keys = ('private_mib', 'peak_mib') if args.memory else ('first_ms', 'stable_ms')
     for label in programs:
         values = [row for row in rows if row['label'] == label]
         print(label, *(f'{k}={median(row[k] for row in values):.2f}' for k in keys))
+        if not args.memory:
+            print(label, 'stable on first paint', sum(r['stable_from_first'] for r in values), '/', len(values))
 
 
 if __name__ == '__main__':

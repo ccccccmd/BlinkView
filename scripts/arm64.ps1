@@ -35,7 +35,7 @@ Copy-Item -LiteralPath "$out\jpeg\lib\jpeg-static.lib" -Destination $out
 
 & npm.cmd ci --ignore-scripts --prefix scripts
 $env:PWCORE = (Resolve-Path 'scripts\node_modules\playwright-core').Path
-& node assets/render.cjs --edge
+& node assets/render.cjs --edge --jpeg-bench
 & python -B assets/resource.py --arm64
 & python -B scripts/fixtures.py --encoder "$out\jpeg\bin\cjpeg.exe"
 
