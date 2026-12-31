@@ -1,6 +1,6 @@
 {
-  "title": "适用于 Windows 10 和 11 的图片查看器",
-  "description": "用 BlinkView 翻看照片、放大细节、适宽阅读长截图。免费开源，原生支持 Windows 11 x64 和 ARM64。Windows 10 仅限 x64，尚未实测。",
+  "title": "轻量极速的 Windows 图片查看器，免费开源",
+  "description": "BlinkView 是一款用 Rust 开发的免费开源 Windows 看图软件。离线浏览 JPEG、PNG、WebP，放大照片，适宽阅读长截图。提供 x64 和 ARM64 安装版与便携版。",
   "skip": "跳到正文",
   "navigation": "主导航",
   "features": "看图功能",
@@ -87,10 +87,8 @@
   "disclaimer_q": "AI 开发与免责声明",
   "disclaimer_a": "BlinkView 由 AI 主导开发，按现状提供，不作任何明示或默示的担保。请妥善备份重要图片。除适用法律另有规定或另有书面约定外，作者和贡献者不对因使用或无法使用 BlinkView 造成的损失承担责任，包括文件损坏、数据丢失和工作中断。",
   "credits_q": "页面上的图片来自哪里？",
-  "credits": "示例风景图由 AI 生成。软件截图来自 Windows 上的 BlinkView。胶片条包含 Unsplash 照片，冰岛西峡湾照片由 Barry Marsh 拍摄。",
+  "credits_a": "示例风景图由 AI 生成。软件截图来自 Windows 上的 BlinkView。胶片条包含 Unsplash 照片，冰岛西峡湾照片由 Barry Marsh 拍摄。",
   "project": "项目资料",
-  "usage": "使用指南",
-  "changes": "更新记录",
   "contribute": "参与开发",
   "preview": "查看截图",
   "close": "关闭预览",
@@ -104,5 +102,98 @@
     "流金沙丘"
   ],
   "wheel_q": "把滚轮改成翻图后，还能缩放吗？",
-  "wheel_a": "可以。按住 Ctrl 再滚动，就能缩放。按 W 适宽阅读长截图时，滚轮只在当前图片内上下滚动。"
+  "wheel_a": "可以。按住 Ctrl 再滚动，就能缩放。按 W 适宽阅读长截图时，滚轮只在当前图片内上下滚动。",
+  "guide_label": "使用指南",
+  "directory": "浏览官网",
+  "contents": "本页目录",
+  "download_heading": "选择版本",
+  "desktop": "英特尔或 AMD 处理器",
+  "arm_pc": "搭载 ARM 处理器的 Windows 11 电脑",
+  "install_heading": "安装与升级",
+  "check_heading": "核对下载文件",
+  "check_steps": "在下载目录打开 PowerShell，运行以下命令。下载其他版本时请替换文件名。将结果与校验清单中同一文件名对应的值逐位核对。",
+  "formats_heading": "图片格式",
+  "settings_heading": "偏好设置",
+  "privacy_heading": "文件与隐私",
+  "folder_heading": "按文件夹翻图",
+  "fit_heading": "阅读长截图",
+  "zoom_heading": "查看原始像素",
+  "browse_text": "按 G 打开胶片条。文件名中的数字按大小排序，第 9 张之后就是第 10 张。用方向键翻到首尾会停下，子文件夹里的照片不会混进来。",
+  "zoom_text": "双击可在适应窗口和原始像素之间切换。把鼠标移到细节上滚动滚轮，就能围绕该处缩放。按 R 旋转视图，再按 Ctrl + C 可按当前方向复制原尺寸图像，原文件保持不变。",
+  "reading_text": "按 W 让长截图适应窗口宽度。滚动滚轮逐行阅读，或按 PgDn 翻一屏。窗口较宽时，按 I 打开长图导航，拖动右侧选框可直接跳到想看的位置。",
+  "prefs": "按 S 选择用滚轮缩放还是翻图。用 Tab 在选项间移动，按方向键调整，选「保存」后生效。按 Esc 放弃更改。",
+  "prefs_path": "安装版与便携版共用设置文件。只有在设置中点「保存」后，程序才会写入这个文件。",
+  "key_heading": "快捷键速查",
+  "windows_heading": "Windows 与安装",
+  "limits_q": "为什么胶片条里有空白缩略图？",
+  "limits_a": "缩略图和相邻照片共用 20 MiB 缓存。超过预算时，部分缩略图会留空，点击仍可打开。当前照片和解码缓冲另占内存。",
+  "offline_q": "照片会上传吗？有浏览记录吗？",
+  "offline_a": "不会。BlinkView 在本机读取图片，不上传照片，也不建立图库索引。保存偏好时只记录界面语言、滚轮操作、工具栏和缩放方式，不记录图片路径。",
+  "format_limit_q": "WebP 和复制图片有哪些大小限制？",
+  "format_limit_a": "静态 WebP 上限为 2800 万像素，动态 WebP 首帧为 800 万像素。复制到剪贴板的图片最多可有 33,554,432 个像素。",
+  "current_bench": "2400 万像素渐进式 JPEG",
+  "older_bench": "x64 七张样图",
+  "sample_label": "样图",
+  "peak": "峰值内存",
+  "zoom_time": "放大一格至画面稳定",
+  "bench_context": "BlinkView v1.2.0 在 GitHub Actions 的两台 Windows 运行器上分别测试。两边均使用 GDI，窗口客户区为 901 × 633 像素。两台机器硬件不同，不能据此比较处理器性能。",
+  "bench_note": "样图已预热。打开耗时取 25 次新进程启动的中位数，缩放取 12 次滚轮测试的中位数，峰值内存取 5 次进程峰值的中位数。缩放以采样像素最后一次变化为准。",
+  "bench_link": "查看本次压测",
+  "record": "完整测试记录",
+  "history": "版本历史",
+  "full_history": "在 GitHub 查看完整更新记录",
+  "upgrade": "升级安装版时，请关闭看图窗口，再运行新安装包，沿用原安装范围和目录。使用便携版时，请把新 ZIP 解压到新目录。",
+  "revisions": {
+    "1.2.0": "新增 Windows 11 ARM64 原生安装版与便携版。ARM64 打开大型渐进式 JPEG 时先显示预览，再分块解码后续扫描。x64 沿用原有看图逻辑。",
+    "1.1.0": "按 S 保存四项偏好，支持滚轮翻图和 Ctrl 加滚轮缩放。大幅渐进式 JPEG 可以在解码期间先显示预览。",
+    "1.0.3": "右键单张图片即可用 BlinkView 打开，默认看图器保持不变。电脑上只有所有用户版时，升级向导会自动选中原目录。",
+    "1.0.2": "两种安装范围都能自动创建新目录。安装器分别提示无效路径、名称过长和访问权限问题。",
+    "1.0.1": "新增中英文菜单和安装向导，提供安装版与便携版，窗口与安装器共用雪峰图标。",
+    "1.0.0": "首个 x64 便携版支持按文件夹翻图、缩放、旋转、全屏、胶片条和长图导航。"
+  },
+  "pages": {
+    "download": {
+      "nav": "下载中心",
+      "title": "Windows 下载中心 · x64 和 ARM64 安装包与便携版",
+      "heading": "下载 BlinkView",
+      "description": "下载 BlinkView 免费开源看图软件。按电脑处理器选择 x64 或 ARM64，获取 Windows 安装版、免安装 ZIP 和 SHA-256 校验值。",
+      "lead": "在「设置 → 系统 → 系统信息」查看系统类型，选择对应版本。"
+    },
+    "features": {
+      "nav": "看图功能",
+      "title": "看图功能 · 照片浏览、原始像素缩放与长截图阅读",
+      "heading": "看照片，也看长截图",
+      "description": "通过实机截图了解 BlinkView 的图片浏览、胶片条、原始像素缩放、旋转和长图导航。无需建立图库，离线查看 Windows 本地图片。",
+      "lead": "打开一张照片就能翻看整个文件夹。只想比较几张时，把它们一起拖进窗口。"
+    },
+    "performance": {
+      "nav": "性能实测",
+      "title": "Windows 看图速度与内存实测 · 测试方法",
+      "heading": "打开速度与内存占用",
+      "description": "查看 BlinkView 在 Windows x64 和 ARM64 上打开 2400 万像素渐进式 JPEG 的首帧、完整显示、内存峰值与单格放大实测。附测试方法。",
+      "lead": "预览出现时，解码可能还在继续。我们分别记录首帧和完整画面的显示时间。"
+    },
+    "guide": {
+      "nav": "使用指南",
+      "title": "使用指南与快捷键 · 翻图、缩放和长图阅读",
+      "heading": "看图快捷键",
+      "description": "BlinkView 中英文看图指南。查找打开图片、滚轮翻图、放大、全屏、复制和长图阅读的快捷键，了解怎样保存语言和滚轮偏好。",
+      "lead": "看图时按 F1，随时在当前窗口查看快捷键。"
+    },
+    "faq": {
+      "nav": "常见问题",
+      "title": "常见问题 · 图片格式、默认看图器和故障排查",
+      "heading": "常见问题",
+      "description": "了解 BlinkView 支持哪些图片格式、为什么 HEIC 或 AVIF 打不开、如何设置默认图片查看器，以及本机保存哪些信息。",
+      "lead": "了解支持的格式、Windows 右键菜单，以及哪些设置会保存在电脑上。"
+    },
+    "changelog": {
+      "nav": "更新记录",
+      "title": "版本更新记录与升级说明",
+      "heading": "版本更新记录",
+      "description": "浏览 BlinkView 的版本记录，了解 Windows ARM64 支持、渐进式 JPEG 预览、偏好设置、右键菜单和安装修复。",
+      "lead": "按版本查看新功能、性能变化和安装修复。升级前请关闭正在运行的 BlinkView。"
+    }
+  },
+  "shell_note": "安装版会在经典右键菜单中添加「用 BlinkView 打开」，保留原来的默认看图器。便携版不添加菜单。"
 }

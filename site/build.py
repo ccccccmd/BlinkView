@@ -1,14 +1,18 @@
-"""Build the two static pages. No network, packages or server required."""
+"""Build the bilingual static site. No network, packages or server required."""
 
 import argparse
 from hashlib import sha256
 from html import escape
 import json
+import os
 from pathlib import Path
 import re
 import shutil
 from string import Template
 import tomllib
+
+import pages
+import seo
 
 SITE = Path(__file__).resolve().parent
 ROOT = SITE.parent
@@ -145,50 +149,23 @@ def chart(labels):
     return "\n".join(rows)
 
 
-def render(out, repository, code, tag, assets, local=False, site_url=""):
-    data = json.loads((SITE / f"{code}.json").read_text("utf-8"))
-    zh = code == "zh"
-    base = "../" if zh else ""
-    page = out / "zh-CN" if zh else out
-    page.mkdir(parents=True, exist_ok=True)
-    repo = f"https://github.com/{repository}"
-    tree = repo + "/blob/main/"
-    manual = tree + ("README.zh-CN.md" if zh else "README.md")
-    chapters, frames = tour(data, base, code)
-    labels = chart(data["samples"])
-    landscapes, ridges, thumbs = gallery(data["photos"], base)
-    # Content keys keep cached controls in sync with Pages. Offline paths stay literal.
-    for name in ("style.css", "landscape.css", "main.js", "gallery.js"):
-        version = sha256((out / name).read_bytes()).hexdigest()[:12] if site_url else ""
-        data[name.replace(".", "_")] = base + name + (f"?v={version}" if version else "")
-    meta = []
-    if site_url:
-        canonical = escape(site_url.rstrip("/")) + ("/zh-CN/" if zh else "/")
-        meta.extend([f'<link rel="canonical" href="{canonical}">',
-                     f'<meta property="og:url" content="{canonical}">'])
-        for path in ASSETS:
-            if path.endswith(".js"):
-                meta.append(f'<link rel="modulepreload" href="{base}assets/{path}">')
-    data.update(
-        page_meta="\n".join(meta),
-        base=base, code=code, lang="zh-CN" if zh else "en", other="en" if zh else "zh-CN",
-        alternate="../index.html" if zh else "zh-CN/index.html",
-        repo=repo, manual=manual, notes=tree + "CHANGELOG.md", contributing=tree + "CONTRIBUTING.md",
-        license=tree + "LICENSE", chapters=chapters, frames=frames, rows=labels,
-        landscapes=landscapes, ridges=ridges, thumbs=thumbs,
-        metrics=metric_buttons(data), explain=data["explanations"][0],
-        explanations=escape("|".join(data["explanations"])),
-        unit=data["units"][0], units="|".join(data["units"]),
-        social=(escape(site_url.rstrip("/")) + "/" if site_url else base) + f"media/summit-{code}.webp",
-        hash_link="", arm_setup="", arm_zip="",
-    )
+def template(name, data):
+    return Template((SITE / name).read_text("utf-8")).substitute(data)
+
+
+def downloads(data, tag, assets, local):
+    repo, base = data["repo"], data["base"]
+    data.update(tag=tag, packages=[], portable_label=data["portable"],
+                hash_link="", arm_setup="", arm_zip="")
     if tag:
         prefix = base + "../" if local else f"{repo}/releases/download/{tag}/"
         setup, portable, *arm = files(tag)
+        data["packages"].append(("x64", data["desktop"], prefix + setup, prefix + portable))
         data.update(download_link=prefix + setup, portable_link=prefix + portable, action_icon="windows",
                     info=f'{tag} · {PLATFORM} · {data["free"]}')
         if arm:
             arm_setup, arm_zip = arm
+            data["packages"].append(("ARM64", data["arm_pc"], prefix + arm_setup, prefix + arm_zip))
 
             def extra(name, label):
                 return f'<a class="btn btn--secondary" href="{prefix}{name}">{label}</a>'
@@ -202,16 +179,91 @@ def render(out, repository, code, tag, assets, local=False, site_url=""):
                 data["hash_link"] = f'<a href="{prefix}{name}">{data["hash"]}</a>'
                 break
     else:
-        data.update(download_link=tree + "BUILD.md", portable_link=manual, action_icon="out",
+        data.update(download_link=repo + "/blob/main/BUILD.md", portable_link=data["manual"], action_icon="out",
                     action=data["build"], portable=data["guide"],
                     info=f'{PLATFORM} · {data["availability"]}')
     data.setdefault("alternative", data["portable"])
     data.setdefault("alternative_link", data["portable_link"])
-    text = Template((SITE / "index.html").read_text("utf-8")).substitute(data)
-    (page / "index.html").write_text(text, "utf-8", newline="\n")
 
 
-def build(out, repository, releases, local=False, site_url=""):
+def home(data):
+    base, code = data["base"], data["code"]
+    chapters, frames = tour(data, base, code)
+    landscapes, ridges, thumbs = gallery(data["photos"], base)
+    data.update(chapters=chapters, frames=frames, rows=chart(data["samples"]),
+                landscapes=landscapes, ridges=ridges, thumbs=thumbs,
+                metrics=metric_buttons(data), explain=data["explanations"][0],
+                explanations=escape("|".join(data["explanations"])),
+                unit=data["units"][0], units="|".join(data["units"]))
+    data["page_assets"] = template("home-assets.html", data)
+
+
+def render(out, repository, code, tag, assets, local, root, verification):
+    copy = json.loads((SITE / f"{code}.json").read_text("utf-8"))
+    zh = code == "zh"
+    repo = f"https://github.com/{repository}"
+    tree = repo + "/blob/main/"
+    manual = "README.zh-CN.md" if zh else "README.md"
+    readme = (ROOT / manual).read_text("utf-8")
+    other = "en" if zh else "zh"
+    # Content keys keep cached controls in sync with Pages. Offline paths stay literal.
+    resources = {}
+    for name in ("style.css", "landscape.css", "nav.js", "main.js", "gallery.js", "article.css"):
+        version = sha256((out / name).read_bytes()).hexdigest()[:12] if root else ""
+        resources[name.replace(".", "_")] = name + (f"?v={version}" if version else "")
+    for route in seo.ROUTES:
+        folder = seo.path(code, route)
+        page = out / folder
+        page.mkdir(parents=True, exist_ok=True)
+        base = "../" * folder.count("/")
+        data = dict(copy, base=base, code=code, lang=seo.LANGUAGES[code], other=seo.LANGUAGES[other],
+                    repo=repo, manual=tree + manual, notes=tree + "CHANGELOG.md", license=tree + "LICENSE",
+                    contributing=tree + "CONTRIBUTING.md", og_locale="zh_CN" if zh else "en_US",
+                    og_other="en_US" if zh else "zh_CN", image_alt=escape(copy["chapters"][0][2]),
+                    social=escape(root or base) + f"media/summit-{code}.webp",
+                    alternate=seo.link(base, other, route, root),
+                    home=seo.link(base, code, "", root) if route else "#top",
+                    landscape={"guide": "tide", "performance": "dune", "changelog": "tide",
+                               "faq": "dune"}.get(route, "alpine"))
+        data.update({key: base + value for key, value in resources.items()})
+        downloads(data, tag, assets, local)
+
+        def anchor(key, label=None):
+            current = ' aria-current="page"' if route == key else ""
+            url = seo.link(base, code, key, root)
+            return f'<a href="{url}"{current}>{escape(label or copy["pages"][key]["nav"])}</a>'
+
+        data["directory_links"] = "".join(anchor(key) for key in seo.ROUTES[1:])
+        if route:
+            info = copy["pages"][route]
+            data.update(heading=info["heading"], page_title=info["title"] + " · BlinkView",
+                        label=info["nav"], description=info["description"], lead=info["lead"],
+                        page_assets=f'<link rel="stylesheet" href="{data["article_css"]}">',
+                        navigation_links=anchor("features") + anchor("performance")
+                        + anchor("guide", copy["guide_label"]) + anchor("download"))
+            data.update(pages.article(data, route, MEASUREMENTS, readme))
+        else:
+            home(data)
+            data.update(page_title="BlinkView · " + copy["title"], navigation_links=(
+                f'<a href="#features">{copy["features"]}</a><a href="#performance">{copy["performance"]}</a>'
+                + anchor("guide", copy["guide_label"]) + f'<a href="#install">{copy["install"]}</a>'))
+
+        data["page_meta"] = seo.metadata(root, code, route, data, tag, verification)
+        if root and not route:
+            for asset in ASSETS:
+                if asset.endswith(".js"):
+                    data["page_meta"] += f'\n<link rel="modulepreload" href="{base}assets/{asset}">'
+        data.update(page_title=escape(data["page_title"]), description=escape(data["description"]))
+        data["header"] = template("header.html", data)
+        data["colophon"] = template("colophon.html", data)
+        text = template("article.html" if route else "index.html", data)
+        (page / "index.html").write_text(text, "utf-8", newline="\n")
+
+
+def build(out, repository, releases, local=False, site_url="", verification=""):
+    root = seo.website(site_url)
+    if local and root:
+        raise ValueError("Local packages cannot be published")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*", repository):
         raise ValueError("Expected a GitHub owner/repository name")
     out = out.resolve()
@@ -230,29 +282,33 @@ def build(out, repository, releases, local=False, site_url=""):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(SITE / "assets" / name, target)
     for path in (SITE / "style.css", SITE / "main.js", SITE / "gallery.js", SITE / "landscape.css",
+                 SITE / "nav.js", SITE / "article.css",
                  ROOT / "assets" / "logo.svg"):
         shutil.copyfile(path, out / path.name)
     for name in RIDGES:
         for suffix in ("", "-thumb"):
             path = SITE / "media" / f"{name}{suffix}.webp"
             shutil.copyfile(path, out / "media" / path.name)
-    for code in ("en", "zh"):
+    for code in seo.LANGUAGES:
         for name, _ in SHOTS:
             for suffix in ("", "-small"):
                 path = SITE / "media" / f"{name}-{code}{suffix}.webp"
                 shutil.copyfile(path, out / "media" / path.name)
-        render(out, repository, code, tag, assets, local, site_url)
-    print(f'Built en and zh-CN in {out} ({tag or "source only"})')
+        render(out, repository, code, tag, assets, local, root, verification)
+    if root:
+        seo.sitemap(out, root)
+    print(f'Built {len(seo.ROUTES) * len(seo.LANGUAGES)} pages in {out} ({tag or "source only"})')
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--repository", required=True)
-    parser.add_argument("--site-url", default="", help="Public site URL for the shared preview image")
+    parser.add_argument("--site-url", default="", help="HTTPS base URL for public metadata and sitemap")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--releases", type=Path, help="JSON from the GitHub Releases API")
     group.add_argument("--local", action="store_true", help="Use release files in the parent folder")
     args = parser.parse_args()
     releases = json.loads(args.releases.read_text("utf-8-sig")) if args.releases else []
-    build(args.out, args.repository, releases, args.local, args.site_url)
+    build(args.out, args.repository, releases, args.local, args.site_url,
+          os.environ.get("GOOGLE_SITE_VERIFICATION", ""))

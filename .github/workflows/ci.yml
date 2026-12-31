@@ -98,10 +98,13 @@ jobs:
           node scripts/node_modules/playwright-core/cli.js install --with-deps chromium
       - name: Check release safeguards
         run: python3 -B scripts/test_release.py
-      - name: Build and check both locales
+      - name: Build both locales and validate the sitemap, metadata and links
+        env:
+          SITE_URL: https://example.org/BlinkView/
         run: |
           python3 site/test_build.py
-          python3 site/build.py --out dist/site --repository "$GITHUB_REPOSITORY"
+          python3 site/build.py --out dist/site --repository "$GITHUB_REPOSITORY" --site-url "$SITE_URL"
+          python3 site/check_seo.py dist/site --site-url "$SITE_URL"
           node scripts/check-site.cjs dist/site
 
   draft:

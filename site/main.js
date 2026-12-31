@@ -3,28 +3,6 @@
 const $ = selector => document.querySelector(selector);
 const all = selector => Array.from(document.querySelectorAll(selector));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const menu = $('#menu');
-const nav = $('#navigation');
-
-function setMenu(open) {
-  menu.setAttribute('aria-expanded', String(open));
-  nav.classList.toggle('open', open);
-}
-menu.addEventListener('click', event => {
-  const open = !nav.classList.contains('open');
-  setMenu(open);
-  if (open && !event.detail) nav.querySelector('a').focus();
-});
-matchMedia('(min-width: 861px)').addEventListener('change', () => setMenu(false));
-document.addEventListener('click', event => {
-  if (!menu.contains(event.target)) setMenu(false);
-});
-document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && nav.classList.contains('open')) {
-    setMenu(false);
-    menu.focus();
-  }
-});
 
 const tabs = all('[role=tab]');
 const panels = all('[role=tabpanel]');

@@ -66,8 +66,8 @@ h3 { font-size: clamp(24px, 2.2vw, 32px) }
 main > section:not(.hero), .closing { padding-block: clamp(46px, 7svh, 96px); min-height: 100svh; display: grid; align-items: center }
 .inv { background: var(--p-inv-bg); color: #f9fbff }
 .guide, .results, .install-content, .colophon { display: grid; grid-template-columns: var(--columns); gap: var(--gutter); align-items: start }
-.guide-copy, .context, .options, .colophon .brand { grid-column: span 5 }
-.stage, .chart, .qa, .colophon nav { grid-column: span 7 }
+.guide-copy, .context, .options { grid-column: span 5 }
+.stage, .chart, .qa { grid-column: span 7 }
 .guide-copy, .context, .options { padding-right: clamp(22px, 2.5vw, 44px) }
 .chapters button { text-align: left; display: block; width: 100%; padding: 20px 0 22px; color: #acb7c9; position: relative; line-height: 1.65; text-wrap: pretty; border-top: 1px solid #343d4b }
 .chapters button::before { position: absolute; content: ""; left: 0; right: 0; top: -1px; height: 2px; background: #7ab7ff; transform: scaleX(0); transform-origin: 0 }
@@ -148,11 +148,14 @@ details a { text-decoration: underline; text-underline-offset: 4px }
 .options .btn--primary { background: white; color: #101b2b }
 .options .btn--secondary, .qa a { color: #9acaff }
 .qa { border-bottom: 1px solid var(--line) }
-.qa summary { padding-block: clamp(18px, 2.55svh, 27px) }
+.qa summary { padding-block: clamp(16px, 2svh, 23px) }
 .qa summary::before, .qa summary::after { background: #94c6ff }
-.colophon { border-top: 1px solid var(--line); margin-top: clamp(42px, 6svh, 74px); padding-top: 24px; align-items: center }
-.colophon nav { gap: 4px 20px; justify-content: space-between; color: #c6d2e4; flex-wrap: wrap }
-.colophon .brand { font-size: 20px; justify-self: start }
+.colophon { border-top: 1px solid var(--line); margin-top: clamp(30px, 4.4svh, 54px); padding-top: 18px; align-items: center }
+.colophon .brand { grid-column: span 3; align-self: start; font-size: 20px; justify-self: start }
+.footer-links { grid-column: span 9; min-width: 0 }
+.colophon nav { gap: 4px clamp(16px, 2vw, 34px); justify-content: end; color: #e0eafb; flex-wrap: wrap }
+.colophon nav + nav { color: #b8c7dc; font-size: 14px }
+.colophon [aria-current] { color: #9acaff }
 .stage .outgoing { pointer-events: none; position: absolute; width: 100%; left: 0; top: 0; overflow: hidden; border-radius: 10px; z-index: 1 }
 .stage .outgoing img { width: 100% }
 dialog { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; border: none; color: white; padding: 0; margin: 0; background: transparent; overflow: hidden }
@@ -213,6 +216,7 @@ body:has(dialog[open]) { overflow: hidden }
   .qa details:first-child { border-top: 0 }
   .notes { margin: 14px 0 }
   .qa summary { padding-block: 20px }
+  .colophon nav { justify-content: start }
   .colophon { gap: 14px; padding-top: 0; margin-top: 34px }
   .colophon .brand { align-self: start }
 }
@@ -258,6 +262,7 @@ body:has(dialog[open]) { overflow: hidden }
   .options { grid-template-columns: 1fr; gap: 32px }
   .options p { font-size: 16px; margin: 12px 0 4px }
   .colophon nav { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 18px }
+  .colophon nav + nav { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px }
   .stat { font-size: clamp(19px, 5.9vw, 30px) }
   .stat small { font-size: clamp(12px, 3vw, 14px); width: auto }
   .meaning { font-size: 16px; min-height: 4.65em; margin: 16px 0 2px }

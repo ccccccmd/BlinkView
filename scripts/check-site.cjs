@@ -40,7 +40,7 @@ async function checkChart(page, column) {
 
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, 'http://localhost');
-  const name = url.pathname.slice(prefix.length) || 'index.html';
+  const name = url.pathname.slice(prefix.length) + (url.pathname.endsWith('/') ? 'index.html' : '');
   const file = path.resolve(root, name);
   try {
     if (!url.pathname.startsWith(prefix) || !file.startsWith(root + path.sep)) throw Error();
@@ -233,6 +233,56 @@ async function verify(browser, lang, width, height) {
   console.log('Passed', lang, width, height, reduced ? 'reduced' : 'motion');
 }
 
+async function checkArticles(browser, lang) {
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const rootUrl = base + prefix + (lang === 'zh-CN' ? 'zh-CN/' : '');
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', error => faults.push(String(error)));
+  page.on('response', res => { if (!res.ok() && res.status() >= 400) faults.push(res.url()); });
+  await page.route('**/*', route => {
+    if (new URL(route.request().url()).origin === base) return route.continue();
+    faults.push(route.request().url());
+    return route.abort();
+  });
+  for (const name of ['download', 'features', 'performance', 'guide', 'faq', 'changelog']) {
+    await page.goto(rootUrl + name + '/');
+    assert.equal(await page.locator('h1').count(), 1);
+    assert.equal(await page.locator('html').getAttribute('lang'), lang);
+    assert.equal(await page.locator('article section').count(), await page.locator('.contents a').count());
+    await page.locator('article details').evaluateAll(items => items.forEach(d => { d.open = true; }));
+    await page.evaluate(() => Promise.all([...document.images].map(img => {
+      img.loading = 'eager';
+      return img.decode();
+    })));
+    for (const width of [1440, 1024, 880, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: width < 500 ? 844 : 900 });
+      const problem = await page.evaluate(() => {
+        const doc = document.documentElement;
+        if (doc.scrollWidth > doc.clientWidth + 1) return 'page overflow';
+        for (const el of document.querySelectorAll('table, pre, article, .nav__bar, .package')) {
+          if (el.scrollWidth > el.clientWidth + 1) return el.tagName + ' overflow';
+        }
+        const nav = document.querySelector('#navigation').getBoundingClientRect();
+        const rectangle = selector => document.querySelector(selector).getBoundingClientRect();
+        if (nav.width && (nav.left < rectangle('.nav .brand').right ||
+            nav.right > rectangle('.nav__tools').left)) return 'navigation overlap';
+        return '';
+      });
+      assert(!problem, [lang, name, width, problem].join(' '));
+    }
+    await page.locator('#menu').press('Enter');
+    assert(await page.locator('#navigation').isVisible());
+    await page.keyboard.press('Escape');
+    await page.locator('.locale').click();
+    assert.equal(await page.locator('html').getAttribute('lang'), lang === 'en' ? 'zh-CN' : 'en');
+    assert(new URL(page.url()).pathname.includes('/' + name + '/'));
+    assert.deepEqual(faults, []);
+    console.log('Passed', lang, name, 'desktop and mobile');
+  }
+  await page.close();
+}
+
 (async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
@@ -242,6 +292,7 @@ async function verify(browser, lang, width, height) {
     for (const lang of ['en', 'zh-CN']) {
       for (const [w, h] of [[1440, 900], [1280, 720], [1024, 768], [820, 1180], [768, 1024],
         [390, 844], [320, 640]]) await verify(browser, lang, w, h);
+      await checkArticles(browser, lang);
     }
   } finally {
     if (browser) await browser.close();
