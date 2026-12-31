@@ -248,5 +248,17 @@ static int start_scans(struct Session *s) {
         memcpy(set->bits[i],s->d.coef_bits[i],sizeof(set->bits[i]));
     }
     for (unsigned i=0; i<set->count; i++) open_scan(s,&set->scan[i]);
+#if defined(__x86_64__)
+    /* The cursors now reference only AC and refinement data. The primary
+     * reader resumes at consumed. Release only full pages inside the
+     * consumed prefix, leaving all control structures and markers intact. */
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    uintptr_t mask=(uintptr_t)info.dwPageSize-1;
+    uintptr_t first=((uintptr_t)set->input+mask)&~mask;
+    uintptr_t end=(uintptr_t)(set->input+consumed)&~mask;
+    if (first<end && set->input+consumed<=set->scan[0].begin)
+        VirtualFree((void *)first,end-first,MEM_DECOMMIT);
+#endif
     return 1;
 }

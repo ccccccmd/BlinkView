@@ -36,9 +36,9 @@ x64 [构建脚本](../rebuild-codec.ps1) 先校验同一版本的 libjpeg-turbo 
 
 ## Preview and navigation · 预览与翻图
 
-For a large progressive JPEG with an interleaved DC-only first scan, the [decoder](../codec/progressive.h) keeps one DC value per block for the preview. With an input of up to 8 MiB and at most twelve more compatible scans, [libjpeg cursors](../codec/scans.h) apply refinements in file order to one band at a time. The decoder reads the input in chunks of at most 128 KiB until the preview is ready. It reads and indexes the remaining bytes after delivering the preview.
+For a large progressive JPEG with an interleaved DC-only first scan, the [decoder](../codec/progressive.h) keeps one DC value per block for the preview. With an input of up to 8 MiB and at most twelve more compatible scans, [libjpeg cursors](../codec/scans.h) apply refinements in file order to one band at a time. The decoder reads the input in chunks of at most 128 KiB until the preview is ready. It reads and indexes the remaining bytes after delivering the preview. On x64 the decoder then releases whole pages that contain only the consumed prefix.
 
-大型渐进式 JPEG 的首轮扫描如果只含全部分量的直流系数，[解码器](../codec/progressive.h) 为每个块保留一个直流值来生成预览。压缩文件不超过 8 MiB、后续扫描不超过 12 轮且布局兼容时，[各轮扫描](../codec/scans.h) 按文件顺序细化同一行带。生成预览前每次最多读取 128 KiB，交付预览后再读取剩余内容并建立索引。
+大型渐进式 JPEG 的首轮扫描如果只含全部分量的直流系数，[解码器](../codec/progressive.h) 为每个块保留一个直流值来生成预览。压缩文件不超过 8 MiB、后续扫描不超过 12 轮且布局兼容时，[各轮扫描](../codec/scans.h) 按文件顺序细化同一行带。生成预览前每次最多读取 128 KiB，交付预览后再读取剩余内容并建立索引。x64 在各扫描轮次准备好后，释放完全位于已读文件前缀内的内存页。
 
 When the input is too large or its scans need a single reader, the decoder saves the bands between scans. It packs groups of 16 coefficients with [SSE2](../codec/bands_x64.h) or [NEON](../codec/bands_arm64.h), keeping dense bands verbatim. The limit still applies to the uncompressed coefficient size. On x64 the DC plane and working rows share a reservation with the bands. Packing scratch is allocated on first use. Completion, cancellation and errors release the workspace. Other first-scan layouts keep libjpeg’s default memory manager.
 
@@ -54,9 +54,9 @@ When opening an upright JPEG, BlinkView can keep the scaled decoder output for a
 
 直接打开方向正常的 JPEG 时，BlinkView 会尝试保留足够放大一格（1.2 倍）的像素。解码结果每边不超过 4096 像素，总像素数最多为适窗图的四倍。无损编码后的像素和[行索引](../src/pixels/rows.rs) 共用适窗 BGR 图的内存预算。每行最多回查前 64 行，逐字节相同时才复用。空间不足时，在原缓冲区内还原已接收的行并完成适窗缩放，放大时再按需解码。翻图、预取、缩略图和渐进式预览都跳过这一步。
 
-On x64, the [row codec](../src/pixels/rows/delta.rs) requires SSSE3 and BMI2. Each eight-pixel block has one byte describing three widths for changes in G, B−G and R−G. Rounding a field width up only adds leading zeros. AVX2 can restore eight pixels at once and [blend rows](../src/raster/vertical.rs) with the same rounding as the portable path. CPUs without the required packing instructions use the fitted image.
+On x64, the [row codec](../src/pixels/rows/delta.rs) requires SSSE3 and BMI2. Each eight-pixel block has one byte describing three widths for changes in G, B−G and R−G. The encoder stores signed differences in the low bits. The decoder sign-extends each field before reconstructing the row. AVX2 can restore eight pixels at once and [blend rows](../src/raster/vertical.rs) with the same rounding as the portable path. CPUs without the required packing instructions use the fitted image.
 
-x64 的[行编码](../src/pixels/rows/delta.rs) 需要 SSSE3 和 BMI2。每八个像素用一个字节记录 G、B−G 和 R−G 三组差值的位宽。位宽向上取整时只补零，所有像素都能完整还原。支持 AVX2 时，一次还原八个像素，[行间插值](../src/raster/vertical.rs) 的取整结果与通用算法一致。缺少行编码所需指令的机器直接使用适窗图。
+x64 的[行编码](../src/pixels/rows/delta.rs) 需要 SSSE3 和 BMI2。每八个像素用一个字节记录 G、B−G 和 R−G 三组差值的位宽。写入时保留有符号差值的低位，读取时先扩展符号位，再逐像素还原。支持 AVX2 时，一次还原八个像素，[行间插值](../src/raster/vertical.rs) 的取整结果与通用算法一致。缺少行编码所需指令的机器直接使用适窗图。
 
 On ARM64 the [NEON codec](../src/pixels/rows/arm64.rs) uses a single header byte when both color differences stay constant. On large opens [row packing](../src/jpeg/strips/pipeline.rs) can run alongside the decoder. Two reusable buffers each hold at most 64 KiB. The worker exits before the decoder returns, including on cancellation. Allocation or thread creation failure falls back to synchronous processing.
 

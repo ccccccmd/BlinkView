@@ -65,7 +65,7 @@ unsafe fn run(out: &mut [[Pixel; 4]], src: &[Pixel], groups: &[Planned]) {
         0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 3, 2, 3, 2, 3, 4, 5, 4, 5, 4, 5, 4, 5, 6, 7, 6, 7, 6, 7,
         6, 7,
     );
-    for (dst, g) in out.iter_mut().zip(groups) {
+    let sample = |g: &Planned| {
         let i = g.start as usize;
         let pixels = &src[i..i + 8];
         // SAFETY: the checked slice covers all 32 bytes, regardless of alignment.
@@ -75,17 +75,17 @@ unsafe fn run(out: &mut [[Pixel; 4]], src: &[Pixel], groups: &[Planned]) {
         let pair = _mm256_shuffle_epi8(pair, interleave);
         // Centering the samples puts every weighted sum in -32768..=32512.
         let pair = _mm256_xor_si256(pair, _mm256_set1_epi8(-128));
+        // One byte per tap, two taps per pixel, four pixels per group.
         let weights = _mm_cvtsi64_si128(i64::from_le_bytes(g.weights));
-        let weights = _mm256_shuffle_epi8(_mm256_broadcastsi128_si256(weights), repeat);
+        let weights = _mm256_shuffle_epi8(_mm256_broadcastq_epi64(weights), repeat);
         let sum = _mm256_maddubs_epi16(weights, pair);
         // Adding 0x8080 restores the bias and rounds to nearest.
         let fixed = _mm256_add_epi16(sum, _mm256_set1_epi16(-32640));
-        let x = _mm256_srli_epi16::<8>(fixed);
-        let packed = _mm_packus_epi16(_mm256_castsi256_si128(x), _mm256_extracti128_si256::<1>(x));
-        let opaque = _mm_or_si128(packed, _mm_set1_epi32(-16777216));
-        // SAFETY: dst contains exactly 16 bytes.
-        unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), opaque) }
-    }
+        _mm256_srli_epi16::<8>(fixed)
+    };
+    // A pair of four-pixel groups fills one AVX2 store. Keep the
+    // weights and indices compact even for very wide clipped rows.
+    store_pairs(out, groups, sample);
 }
 
 #[inline(always)]
@@ -185,6 +185,30 @@ fn prepare(group: Group) -> Planned {
         start: group.start,
         indices,
         weights,
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+#[inline]
+fn store_pairs(out: &mut [[Pixel; 4]], groups: &[Planned], sample: impl Fn(&Planned) -> __m256i) {
+    let (pairs, tail) = out.as_chunks_mut::<2>();
+    let (taps, extra) = groups.as_chunks::<2>();
+    for (dst, [a, b]) in pairs.iter_mut().zip(taps) {
+        // The pack is lane-local. Reorder its four two-pixel pairs
+        // from A0 B0 A1 B1 back into display order A0 A1 B0 B1.
+        let packed = _mm256_packus_epi16(sample(a), sample(b));
+        let pixels = _mm256_permute4x64_epi64::<0xd8>(packed);
+        let opaque = _mm256_or_si256(pixels, _mm256_set1_epi32(-16777216));
+        // SAFETY: the destination holds two full groups (32 bytes).
+        unsafe { _mm256_storeu_si256(dst.as_mut_ptr().cast(), opaque) }
+    }
+    if let ([dst], [g]) = (tail, extra) {
+        let x = sample(g);
+        let packed = _mm_packus_epi16(_mm256_castsi256_si128(x), _mm256_extracti128_si256::<1>(x));
+        let opaque = _mm_or_si128(packed, _mm_set1_epi32(-16777216));
+        // SAFETY: the final group contains exactly 16 writable bytes.
+        unsafe { _mm_storeu_si128(dst.as_mut_ptr().cast(), opaque) }
     }
 }
 
