@@ -37,9 +37,6 @@ fn mix(a: u32, b: u32, t: u32) -> u32 {
     (y as u32 & 0xff00ff) | ((y >> 24) as u32 & 0xff00) | 0xff000000
 }
 
-type Pixel = [u8; 4];
-
-// Both paths round each channel before the next interpolation pass.
 fn blend_rows(out: &mut [Pixel], top: &[Pixel], bottom: &[Pixel], fraction: u16) {
     #[cfg(target_arch = "x86_64")]
     if out.len() >= 8 && is_x86_feature_detected!("avx2") {
@@ -51,6 +48,9 @@ fn blend_rows(out: &mut [Pixel], top: &[Pixel], bottom: &[Pixel], fraction: u16)
 
 pub fn bands(bmp: &Bitmap, dest: Rect, clip: Rect, mut emit: impl FnMut(Rect, &[Pixel])) {
     let width = clip.w as usize;
+    #[cfg(target_arch = "aarch64")]
+    let height = clip.h.min(if bmp.encoded() { 16 } else { 64 }) as usize;
+    #[cfg(target_arch = "x86_64")]
     let height = clip.h.min(band_height(bmp, width)) as usize;
     let first = clip.x - dest.x;
     let plan = Plan::new(bmp.size.w, dest.w, first, clip.w);
@@ -93,6 +93,8 @@ pub fn bands(bmp: &Bitmap, dest: Rect, clip: Rect, mut emit: impl FnMut(Rect, &[
     }
 }
 
+type Pixel = [u8; 4];
+
 #[cfg(target_arch = "x86_64")]
 mod vertical;
 
@@ -106,6 +108,7 @@ fn blend_tail(out: &mut [Pixel], top: &[Pixel], bottom: &[Pixel], fraction: u16)
     }
 }
 
+#[cfg(target_arch = "x86_64")]
 fn band_height(bmp: &Bitmap, width: usize) -> i32 {
     if !bmp.encoded() {
         return 64;
