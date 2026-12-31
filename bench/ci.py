@@ -13,7 +13,7 @@ import performance
 from regression import measure, validate
 
 LABELS = ('base', 'candidate')
-PHOTOS = ('lake-24MP-seq.jpg', 'coast-24MP.jpg', 'lake-24MP.jpg')
+PHOTOS = ('lake-24MP-seq.jpg', 'coast-24MP.jpg', 'lake-24MP.jpg', 'coast-progressive.jpg')
 KEYS = ('reader', 'bottom', 'home', 'rotate', 'next', 'back', 'return')
 
 
@@ -60,9 +60,10 @@ def benchmark(args, meta):
     if args.mode == 'full':
         # check() returns 1 only for a completed comparison with timing or memory
         # findings. Invalid data, child process failures and assertions still raise.
+        extra = [arg for name in meta['samples'] if name not in performance.SAMPLES
+                 for arg in ('--extra', str(samples / name))]
         findings = performance.main(['--baseline', builds[0], '--candidate', builds[1],
-                                     '--samples', str(samples), '--extra', str(samples / PHOTOS[1]),
-                                     '--out', str(out)])
+                                     '--samples', str(samples), *extra, '--out', str(out)])
         if findings and meta['binaries']['base'] == meta['binaries']['candidate']:
             print('::notice::Identical executables. Review the runner variation in the summary.')
     else:
@@ -150,6 +151,21 @@ def report(out, meta):
                 hits = [sum(int(r['stable_from_first']) for r in rows if r['label'] == k) for k in LABELS]
                 lines.append(f'| {photo} | stable on first · 一次到位 | {hits[0]}/{count} | {hits[1]}/{count} | — |')
 
+    if 'detail_samples' in meta:
+        section('Detail paint on complex JPEGs · 复杂 JPEG 细节绘制')
+        rows = read(out / 'detail.csv')
+        check_size(rows)
+        runs = meta['detail_runs']
+        validate(rows, LABELS, runs, meta['detail_samples'])
+        if any(float(r['detail_ms']) <= 0 or float(r['openpeak_mib']) > float(r['peak_mib'])
+               for r in rows):
+            raise ValueError('invalid JPEG detail measurements')
+        for name in meta['detail_samples']:
+            trials = [r for r in rows if r['sample'] == name]
+            for metric in ('full_ms', 'openpeak_mib', 'detail_ms', 'peak_mib',
+                           'private_mib', 'working_mib'):
+                show(name, metric, add('detail', name, trials, metric, runs))
+
     if full:
         section('All images, motion and directory · 全样本、交互与目录')
         for r in results:
@@ -184,22 +200,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mode', choices=['quick', 'jpeg', 'full'], required=True)
     parser.add_argument('--arch', choices=['x64', 'ARM64'], required=True)
+    parser.add_argument('--reference', default='base', help='version label for the supplied baseline')
     parser.add_argument('--baseline', type=Path, required=True)
     parser.add_argument('--candidate', type=Path, required=True)
     parser.add_argument('--samples', type=Path, default=Path('tests/samples'))
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     full = args.mode == 'full'
-    photos = (*PHOTOS, 'coast-progressive.jpg') if args.mode == 'jpeg' else PHOTOS
-    names = (*performance.SAMPLES, PHOTOS[1]) if full else photos
-    meta = dict(mode=args.mode, arch=args.arch, photos=photos,
+    names = dict.fromkeys([*performance.SAMPLES, *PHOTOS] if full else PHOTOS)
+    meta = dict(mode=args.mode, arch=args.arch, photos=PHOTOS,
                 zoom_runs=5 if args.mode == 'quick' else 12,
                 revision=os.environ.get('GITHUB_SHA', 'local')[:12],
-                reference='v1.1.0' if args.arch == 'x64' else os.environ['ARM_BASE'][:12],
+                reference=args.reference,
                 samples={p: sha(args.samples / p) for p in names},
                 binaries=dict(base=sha(args.baseline), candidate=sha(args.candidate)))
     print(json.dumps(meta))
     benchmark(args, meta)
+    if full and args.arch == 'x64':
+        from detail import measure_details
+        builds = list(zip(LABELS, (args.baseline, args.candidate)))
+        meta['detail_runs'] = 10
+        meta['detail_samples'] = measure_details(
+            builds, args.samples, args.out / 'detail.csv', meta['detail_runs'])
     (args.out / 'pair.json').write_text(json.dumps(meta, indent=2), encoding='utf8')
     summary = report(args.out, meta)
     print(summary)

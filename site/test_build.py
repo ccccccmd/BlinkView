@@ -178,6 +178,21 @@ class Website(unittest.TestCase):
                 self.assertIn(f"win-{arch}-Setup.exe", footer)
                 self.assertIn(f"win-{arch}.zip", footer)
 
+    def test_patch_downloads_and_history_follow_publication(self):
+        patch = release("v1.2.1", draft=True)
+        for draft, tag in ((True, "v1.2.0"), (False, "v1.2.1")):
+            patch["draft"] = draft
+            pages = list(self.pages([patch, release("v1.2.0")]))
+            for folder, home in zip(("", "zh-CN"), pages, strict=True):
+                root = self.out / folder
+                download = (root / "download/index.html").read_text("utf-8")
+                history = (root / "changelog/index.html").read_text("utf-8")
+                self.assertEqual("<h3>v1.2.1</h3>" in history, not draft)
+                for name in build.files(tag) + ["SHA256SUMS.txt"]:
+                    link = f"/releases/download/{tag}/{name}"
+                    self.assertIn(link, home)
+                    self.assertIn(link, download)
+
     def test_versioned_manifest_and_no_downgrade(self):
         stable = release("v2.0.0")
         name = "BlinkView-v2.0.0-SHA256SUMS.txt"

@@ -13,6 +13,25 @@
 #include <setjmp.h>
 #include <windows.h>
 #include <jpeglib.h>
+#include <io.h>
+#include <stdlib.h>
+
+#if defined(__x86_64__)
+#include <cpuid.h>
+
+/* GNU ld redirects the sequential Huffman initializer here. The original
+ * object still supplies the portable path and all progressive helpers. */
+extern void __real_jinit_huff_decoder(j_decompress_ptr d);
+extern void bv_init_bmi2(j_decompress_ptr d);
+
+void __wrap_jinit_huff_decoder(j_decompress_ptr d) {
+    unsigned a,b,c,other;
+    if (__get_cpuid_count(7,0,&a,&b,&c,&other) && (b&bit_BMI2))
+        bv_init_bmi2(d);
+    else
+        __real_jinit_huff_decoder(d);
+}
+#endif
 
 typedef int (*Check)(void *context, int preview);
 typedef int (*Strip)(void *context, uint32_t start, uint32_t count);
@@ -36,12 +55,9 @@ static void failed(j_common_ptr c) {
     struct Session *s=(struct Session *)c;
     longjmp(s->abort, 1);
 }
-#if defined(_M_ARM64)
-#include <io.h>
-#include <stdlib.h>
-#include "progressive_arm64.h"
-#else
 #include "progressive.h"
+#if defined(__x86_64__)
+#include "tiles_x64.h"
 #endif
 
 static void quiet(j_common_ptr c,int level){
@@ -57,6 +73,9 @@ static void visit(j_common_ptr c) {
         s->error=2;
         failed(c);
     }
+#if defined(__x86_64__)
+    top_up(&s->d);
+#endif
 }
 static int rows(struct Session *s,uint8_t *dst,uint32_t w,uint32_t h) {
     struct jpeg_decompress_struct *d=&s->d;
@@ -82,12 +101,12 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
     jpeg_create_decompress(d);
     progress.progress_monitor=visit;
     d->progress=&progress;
-#if defined(_M_ARM64)
-    if (r->preview) scan_source(s,file);
-    else file_source(d,file);
+#if defined(__x86_64__)
+    if (r->preview || s->store->tile) scan_source(s,file);
 #else
-    jpeg_stdio_src(d,file);
+    if (r->preview) scan_source(s,file);
 #endif
+    else file_source(d,file);
     if (jpeg_read_header(d,TRUE)!=JPEG_HEADER_OK) return 1;
     if (d->image_width!=r->iw || d->image_height!=r->ih ||
         d->data_precision!=8 || d->num_components>3 ||
@@ -99,14 +118,25 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
             bytes+=((uint64_t)c->width_in_blocks+4)*(c->height_in_blocks+4)*sizeof(JBLOCK);
         }
         if (bytes>r->max_coefficients) return 4;
+#if defined(__x86_64__)
+        /* Bound the snapshot by the actual component layout as well
+         * as the absolute file limit. */
+        struct Scans *set=s->store->scans;
+        if (set && set->size>bytes/2)
+            resume_file(s,set->loaded-set->source.bytes_in_buffer);
+#endif
     }
     if (s->check(s->context,0)) return 2;
     d->scale_num=r->eighths; d->scale_denom=8;
     d->out_color_space=JCS_EXT_BGRA;
+#if defined(__x86_64__)
+    if (buffered_bands(s,r)) {
+#else
     d->buffered_image=r->preview!=0;
     if (r->preview) d->do_block_smoothing=FALSE;
     if (r->preview && d->progressive_mode && !d->arith_code &&
         d->comps_in_scan==d->num_components && d->Ss==0 && d->Se==0 && d->Ah==0) {
+#endif
         s->store->remaining=r->max_coefficients;
         s->store->preview=1;
         d->mem->request_virt_barray=request_blocks;
@@ -122,7 +152,6 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
         if (status) return status;
         if (s->check(s->context,1)) return 2;
         s->store->preview=0;
-#if defined(_M_ARM64)
         if (start_scans(s)) {
             /* The DC-only pass has consumed scan 1. Reading output 1
              * again leaves the primary input cursor at scan 2. The
@@ -136,22 +165,25 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
                 !jpeg_finish_output(d) || s->err.num_warnings) return 1;
             return 0;
         }
-#endif
         if (!jpeg_finish_output(d)) return 1;
         unsigned count=0;
         while(!jpeg_input_complete(d)) {
-#if defined(_M_ARM64)
             if (last_ac_scan(s)) {
                 s->store->stream=1;
                 break;
             }
-#endif
             if (jpeg_consume_input(d)==JPEG_SUSPENDED || d->input_scan_number>128) return 1;
             if ((++count&31)==0 && s->check(s->context,0)) return 2;
         }
         if (!jpeg_start_output(d,d->input_scan_number)) return 1;
         s->store->final_pass=1;
     } else {
+#if defined(__x86_64__)
+        if (s->store->tile) {
+            int status=begin_tile(s);
+            if (status) return status;
+        }
+#endif
         if (r->x||r->w!=d->output_width) {
             unsigned x=r->x,w=r->w;
             jpeg_crop_scanline(d,&x,&w);
@@ -162,16 +194,18 @@ static int unpack(struct Session *s, FILE *file, const struct Request *r, uint8_
     if (d->output_width!=r->w) return 1;
     int status=rows(s,dst,r->w,r->h);
     if (status) return status;
+#if defined(__x86_64__)
+    if (s->store->tile) return end_tile(s);
+#endif
     if (r->preview && !jpeg_finish_output(d)) return 1;
-#if defined(_M_ARM64)
     /* A further scan after full precision is a malformed progression. */
     if (s->store->stream && !jpeg_input_complete(d)) return 1;
-#endif
     /* Do not scan to the end of a sequential file when only a tile was needed. */
     if (r->y+r->h==d->output_height && !jpeg_finish_decompress(d)) return 1;
     if (s->err.num_warnings && r->x==0 && r->y==0 && r->h==d->output_height) return 1;
     return 0;
 }
+
 int bv_jpeg(const wchar_t *path,const struct Request *r,uint8_t *dst,
             size_t len,Check check,Strip strip,void *ctx) {
     if (!r->eighths || r->eighths>8 || !r->w || !r->h || r->w>65535 || r->h>65535 ||
@@ -179,23 +213,34 @@ int bv_jpeg(const wchar_t *path,const struct Request *r,uint8_t *dst,
         (!strip && len!=(size_t)r->w*r->h*4)) return 1;
     FILE *f=_wfopen(path,L"rb");
     if (!f) return 1;
-#if defined(_M_ARM64)
     setvbuf(f,NULL,_IONBF,0);
-#else
-    /* Amortize the codec's small source requests on regular files. */
-    setvbuf(f,NULL,_IOFBF,65536);
+#if defined(__x86_64__)
+    /* At most one retry, before any decoded row reaches Rust. */
+    for (int tile=tile_candidate(r); ; tile=0) {
 #endif
-    struct Session s={0};
-    struct BlockStore store={0};
-    s.store=&store;
-    s.d.err=jpeg_std_error(&s.err);
-    s.err.error_exit=failed;
-    s.err.emit_message=quiet;
-    s.check=check; s.context=ctx; s.error=1;
-    s.strip=strip; s.capacity=(uint32_t)(len/(4u*r->w));
-    int status=unpack(&s,f,r,dst);
-    jpeg_destroy_decompress(&s.d);
-    release_blocks(&store);
-    fclose(f);
-    return status;
+        struct Session s={0};
+        struct BlockStore store={0};
+#if defined(__x86_64__)
+        store.tile=tile;
+#endif
+        s.store=&store;
+        s.d.err=jpeg_std_error(&s.err);
+        s.err.error_exit=failed;
+        s.err.emit_message=quiet;
+        s.check=check; s.context=ctx; s.error=1;
+        s.strip=strip; s.capacity=(uint32_t)(len/(4u*r->w));
+        int status=unpack(&s,f,r,dst);
+        jpeg_destroy_decompress(&s.d);
+        release_blocks(&store);
+#if defined(__x86_64__)
+        if (tile && status==RETRY_TILE) {
+            if (!fseek(f,0,SEEK_SET)) continue;
+            status=1;
+        }
+#endif
+        fclose(f);
+        return status;
+#if defined(__x86_64__)
+    }
+#endif
 }

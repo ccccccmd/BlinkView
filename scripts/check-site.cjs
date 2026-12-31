@@ -274,9 +274,22 @@ async function checkArticles(browser, lang) {
       });
       assert(!problem, [lang, name, width, problem].join(' '));
     }
-    await page.locator('#menu').press('Enter');
-    assert(await page.locator('#navigation').isVisible());
+    const menu = page.locator('#menu');
+    const nav = page.locator('#navigation');
+    await menu.press('Enter');
+    assert(await nav.isVisible());
+    // Flush any media-query change queued by the last resize.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    assert.equal(await menu.getAttribute('aria-expanded'), 'true');
+    assert(await nav.locator('a').first().evaluate(el => el === document.activeElement));
     await page.keyboard.press('Escape');
+    assert(!await nav.isVisible());
+    assert(await menu.evaluate(el => el === document.activeElement));
+    await menu.press('Enter');
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.locator('#menu[aria-expanded="false"]').waitFor({ state: 'attached' });
+    await page.setViewportSize({ width: 320, height: 844 });
+    assert(!await nav.isVisible());
     await page.locator('.locale').click();
     assert.equal(await page.locator('html').getAttribute('lang'), lang === 'en' ? 'zh-CN' : 'en');
     assert(new URL(page.url()).pathname.includes('/' + name + '/'));

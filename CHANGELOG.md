@@ -1,5 +1,23 @@
 # Changelog · 更新记录
 
+## 1.2.1
+
+### Faster JPEG zoom on x64
+
+- On Intel and AMD PCs, BlinkView can reuse detail from the first decode when you zoom in one wheel step. This avoids a second pass over the photo when the extra detail fits in memory.
+- Large progressive JPEGs can now decode in small bands on x64. This reduces peak memory when opening a photo or zooming into part of it.
+- BlinkView selects faster decoding and scaling paths when the processor supports them. Older x64 CPUs still work without BMI2 or AVX2.
+
+Choose `win-x64` for Intel or AMD and `win-arm64` for Windows 11 on Arm. Close BlinkView before upgrading. Keep the same installation scope and folder, or extract the portable ZIP to a new folder. Windows 10 x64 requires version 1607 or later and remains untested. The app and installers are unsigned. Verify your download with `SHA256SUMS.txt`.
+
+### x64 放大 JPEG 更快
+
+- 在英特尔和 AMD 电脑上，滚轮放大一格时，BlinkView 可以复用打开照片时解码出的细节。只要内存预算允许，就能省去一次重复解码。
+- x64 版支持分块解码大型渐进式 JPEG，降低打开照片和局部放大时的峰值内存占用。
+- 程序会根据处理器能力选择解码和缩放方式。没有 BMI2 或 AVX2 指令集的 x64 电脑仍可使用。
+
+英特尔和 AMD 电脑选 `win-x64`，搭载 ARM 处理器的 Windows 11 电脑选 `win-arm64`。升级前请关闭 BlinkView，沿用原安装范围和目录。便携版请解压到新文件夹。Windows 10 仅限 x64，需 1607 或更高版本，尚未实测。程序和安装包尚未签名，请用 `SHA256SUMS.txt` 核对下载文件。
+
 ## 1.2.0
 
 ### Native Windows on Arm support

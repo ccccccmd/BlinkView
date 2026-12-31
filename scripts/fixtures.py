@@ -49,13 +49,18 @@ def jpeg_pair(encoder, variants):
             # Re-encode only the entropy stream. All variants must
             # reproduce every pixel of the same non-repeating coastal photo.
             tran = encoder.with_name('jpegtran.exe')
-            scans = Path(tmp) / 'scans.txt'
-            scans.write_text('0 1 2: 0 0 0 0;' + ''.join(
-                f'{component}: {i} {i+6} 0 0;' for component in range(3)
-                for i in range(1, 64, 7)), encoding='ascii')
+            def schedule(step):
+                scans = Path(tmp) / f'scans-{step}.txt'
+                scans.write_text('0 1 2: 0 0 0 0;' + ''.join(
+                    f'{component}: {i} {i+step-1} 0 0;' for component in range(3)
+                    for i in range(1, 64, step)), encoding='ascii')
+                return scans
+
+            # 28 scans fit the x64 cursor limit, 64 must use the fallback.
             for name, options in [('progressive', ['-progressive']),
                                   ('restart', ['-progressive', '-restart', '4']),
-                                  ('many', ['-scans', scans])]:
+                                  ('many', ['-scans', schedule(7)]),
+                                  ('fallback', ['-scans', schedule(3)])]:
                 subprocess.run([tran, *options, '-outfile', TARGET / f'coast-{name}.jpg',
                                 TARGET / 'coast-24MP.jpg'], check=True)
 
@@ -63,6 +68,12 @@ def jpeg_pair(encoder, variants):
             photo = (TARGET / 'coast-progressive.jpg').read_bytes()
             comments = (b'\xff\xfe' + struct.pack('>H', 60002) + bytes(60000)) * 3
             (TARGET / 'coast-comments.jpg').write_bytes(photo[:2] + comments + photo[2:])
+
+            # Legal table redefinitions extend the header beyond one page.
+            i = photo.index(b'\xff\xdb')
+            size = 2 + int.from_bytes(photo[i+2:i+4], 'big')
+            tables = photo[i:i+size] * (4096 // size + 1)
+            (TARGET / 'coast-tables.jpg').write_bytes(photo[:i] + tables + photo[i:])
 
             # An odd final MCU, a grayscale plane, and full-resolution
             # chroma with coefficients too wide for the compact modes.

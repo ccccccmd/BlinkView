@@ -156,45 +156,57 @@ impl Bitmap {
 
 #[inline(always)]
 fn remaining_bound(rows: usize, width: usize) -> usize {
-    if cfg!(target_arch = "aarch64") {
-        // Eight pixels need a two-byte header and at most 3 x 8 bytes.
-        // Only the tail is verbatim BGRA. The caller already counted the
-        // final eight readable padding bytes in end.
-        rows * (width / 8 * 26 + width % 8 * 4)
-    } else {
-        rows * width * 4 + 26
-    }
+    // The header takes one byte on x64 and up to two on ARM64.
+    // Each plane needs at most eight bytes. The tail is verbatim BGRA.
+    // The caller already counted the final eight readable padding bytes.
+    #[cfg(target_arch = "aarch64")]
+    const BLOCK_BYTES: usize = 26;
+    #[cfg(target_arch = "x86_64")]
+    use delta::BLOCK_BYTES;
+    rows * (width / 8 * BLOCK_BYTES + width % 8 * 4)
 }
 
 // A 2x linear reduction can have four times the fitted pixel count.
-// On ARM64 try a short prefix before rejecting the larger grid. Its row
-// index can point at matching bytes already inside the same fit allocation.
-const GRID_RATIO: u64 = if cfg!(target_arch = "aarch64") { 4 } else { 2 };
-const MIN_DIVISOR: usize = if cfg!(target_arch = "aarch64") { 2 } else { 1 };
+// The grid can still fit if the image contains repeated rows or if
+// most of its color channels change by only a few levels per pixel.
+const GRID_RATIO: u64 = 4;
+const MIN_DIVISOR: usize = 2;
+// Limit replay on noisy input. x64 sees a full history of 64 rows
+// before deciding whether to continue packing.
 const PROBE: usize = if cfg!(target_arch = "aarch64") {
     96
 } else {
-    32
+    64
 };
 
 #[inline(always)]
 fn locate(data: &[u8], index: &RowIndex, cursor: usize, bytes: usize) -> (usize, usize) {
-    #[cfg(target_arch = "aarch64")]
-    {
-        // A row is self-delimiting for a fixed width. Compare all its
-        // bytes, never a checksum, before taking a reference. Bound the
-        // search independently of image height.
-        let row = &data[cursor..cursor + bytes];
-        for &start in index.offsets.iter().rev().take(64) {
-            let start = start as usize;
-            if start + bytes <= cursor && data[start..start + bytes] == *row {
-                return (start, 0);
-            }
+    let recent = index.offsets.iter().rev().take(64);
+    #[cfg(target_arch = "x86_64")]
+    let recent = delta::matching_headers(recent, data, cursor, bytes);
+    let encoded = &data[cursor..cursor + bytes];
+    for &start in recent {
+        let candidate = start as usize;
+        if candidate + bytes <= cursor && data[candidate..candidate + bytes] == *encoded {
+            return (candidate, 0);
         }
     }
-    #[cfg(target_arch = "x86_64")]
-    let _ = (data, index);
     (cursor, bytes)
+}
+
+#[cfg(target_arch = "x86_64")]
+impl Bitmap {
+    // For reductions above 2:1 by area, x64 previously kept a plain
+    // BGR fit. Only this new class of grids can spend its savings on
+    // wider GDI bands. Count allocated capacity, including the index.
+    pub(crate) fn band_budget(&self) -> usize {
+        let Some(index) = &self.rows else { return 0 };
+        if self.size.pixels() <= 2 * index.fit.pixels() {
+            return 0;
+        }
+        let stride = (index.fit.w as usize * 3).next_multiple_of(4);
+        (stride * index.fit.h as usize).saturating_sub(self.cost())
+    }
 }
 
 #[cfg(test)]
@@ -228,9 +240,11 @@ mod tests {
         }
     }
 
-    #[cfg(target_arch = "aarch64")]
     #[test]
     fn last_rows_fit_even_with_full_width_channels_and_verbatim_tails() {
+        if !available() {
+            return;
+        }
         for width in 8..=33 {
             let row: Vec<_> = (0..width)
                 .map(|x| {
@@ -244,7 +258,7 @@ mod tests {
             let mut data = vec![0; remaining_bound(3, width) + 8];
             let mut cursor = 0;
             for _ in 0..3 {
-                // SAFETY: NEON is guaranteed on Windows ARM64.
+                // SAFETY: the CPU check above gates encoding.
                 cursor += unsafe { encode(&row, &mut data[cursor..]) }.unwrap();
             }
             assert_eq!(cursor + 8, data.len());

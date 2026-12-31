@@ -17,6 +17,7 @@ fn main() {
     }
     println!("cargo:rustc-link-lib=static=bvjpeg");
     println!("cargo:rustc-link-lib=static=jpeg");
+    println!("cargo:rustc-link-arg=-Wl,--wrap=jinit_huff_decoder");
     println!(
         "cargo:rustc-link-arg={}",
         root.join("assets/ui.o").display()

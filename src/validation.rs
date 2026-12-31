@@ -275,26 +275,32 @@ fn native_opaque_wic_photo_matches_original_bgra() {
     assert!(image.bitmap.bgra() == original.bitmap.pixels);
 }
 
-#[cfg(target_arch = "aarch64")]
 #[test]
 fn small_view_keeps_exact_jpeg_samples_within_fit_budget() {
+    #[cfg(target_arch = "x86_64")]
+    if !(is_x86_feature_detected!("ssse3") && is_x86_feature_detected!("bmi2")) {
+        return;
+    }
     let src = Size::new(6000, 4000);
     let port = Size::new(901, 592);
     let step = src.fit_scale(port) * 1.2;
-    let name = "lake-24MP-seq.jpg";
-    let fitted = open(name, Goal::Fit(port), 0);
-    let photo = open(name, Goal::Open(port), 0);
-    let progressive = open("lake-24MP.jpg", Goal::Open(port), 0);
-    let original = open(name, Goal::Tile(src.bounds(), 0.25), 0);
-    for frame in [photo, progressive] {
-        assert!(frame.cost() <= fitted.cost());
-        assert!(frame.covers(src.bounds(), step));
-        assert!(frame.bitmap.bgra() == original.bitmap.pixels);
-        assert!(frame.bitmap.fitted().unwrap().pixels == fitted.bitmap.pixels);
+    for (name, alternate) in [
+        ("lake-24MP-seq.jpg", "lake-24MP.jpg"),
+        ("coast-24MP.jpg", "coast-progressive.jpg"),
+    ] {
+        let fitted = open(name, Goal::Fit(port), 0);
+        let photo = open(name, Goal::Open(port), 0);
+        let progressive = open(alternate, Goal::Open(port), 0);
+        let original = open(name, Goal::Tile(src.bounds(), 0.25), 0);
+        for frame in [photo, progressive] {
+            assert!(frame.cost() <= fitted.cost());
+            assert!(frame.covers(src.bounds(), step));
+            assert!(frame.bitmap.bgra() == original.bitmap.pixels);
+            assert!(frame.bitmap.fitted().unwrap().pixels == fitted.bitmap.pixels);
+        }
     }
 }
 
-#[cfg(target_arch = "aarch64")]
 #[test]
 fn progressive_bands_match_sequential_pixels_through_the_last_partial_mcu() {
     for sampling in ["gray", "444", "422"] {
@@ -316,13 +322,19 @@ fn progressive_bands_match_sequential_pixels_through_the_last_partial_mcu() {
     }
 }
 
-#[cfg(target_arch = "aarch64")]
 #[test]
 fn photo_scans_match_at_fit_and_at_the_first_zoom_step() {
     let port = Size::new(901, 592);
     for goal in [Goal::Fit(port), Goal::Open(port)] {
         let reference = open("coast-24MP.jpg", goal, 0);
-        for name in ["progressive", "restart", "many", "comments"] {
+        for name in [
+            "progressive",
+            "restart",
+            "many",
+            "comments",
+            "fallback",
+            "tables",
+        ] {
             let path = sample(&format!("coast-{name}.jpg"));
             let partial = Cell::new(false);
             let frame = Decoder::default()
@@ -333,5 +345,48 @@ fn photo_scans_match_at_fit_and_at_the_first_zoom_step() {
             assert_eq!(frame.cost(), reference.cost());
             assert!(frame.bitmap.bgra() == reference.bitmap.bgra(), "{name}");
         }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn progressive_zoom_matches_the_sequential_crop_across_skipped_bands() {
+    // The first case skips whole iMCU rows and ends mid-image. The second
+    // includes a partial final iMCU and the right edge of an odd-sized image.
+    let region = Area {
+        x: 433,
+        y: 1703,
+        w: 4201,
+        h: 851,
+    };
+    let goal = Goal::Tile(region, 0.27);
+    let reference = open("coast-24MP.jpg", goal, 0);
+    for kind in [
+        "progressive",
+        "restart",
+        "many",
+        "comments",
+        "fallback",
+        "tables",
+    ] {
+        let tile = open(&format!("coast-{kind}.jpg"), goal, 0);
+        assert_eq!(tile.area, reference.area);
+        assert_eq!(tile.bitmap.size, reference.bitmap.size);
+        assert!(tile.bitmap.bgra() == reference.bitmap.bgra(), "{kind}");
+    }
+
+    let corner = Area {
+        x: 1685,
+        y: 1766,
+        w: 1316,
+        h: 237,
+    };
+    for sampling in ["gray", "444", "422"] {
+        let goal = Goal::Tile(corner, 0.5);
+        let reference = open(&format!("odd-{sampling}-standard.jpg"), goal, 0);
+        let tile = open(&format!("odd-{sampling}-progressive.jpg"), goal, 0);
+        assert_eq!(tile.area, reference.area);
+        assert_eq!(tile.bitmap.size, reference.bitmap.size);
+        assert!(tile.bitmap.bgra() == reference.bitmap.bgra(), "{sampling}");
     }
 }

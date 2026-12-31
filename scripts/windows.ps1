@@ -71,6 +71,9 @@ try {
         $jpeg = Get-BuildInput 'libjpeg-turbo-3.2.2-gcc-x64.exe' `
             'https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2-gcc-x64.exe' `
             'da30481f9f180f45a8305c4599d899e7c15f5fdaf1b56113b46ea0f9b0661c04'
+        $jpegSource = Get-BuildInput 'libjpeg-turbo-3.2.2.tar.gz' `
+            'https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/libjpeg-turbo-3.2.2.tar.gz' `
+            '6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a'
         & python -m zipfile -e $zigWheel '.local\zig'
         if ($LASTEXITCODE) { throw 'Zig extraction failed' }
         if (!$env:PWCORE) {
@@ -86,6 +89,7 @@ try {
         $options = @{
             Zig = (Resolve-Path -LiteralPath '.local\zig\ziglang\zig.exe').Path
             Archive = $jpeg
+            JpegSource = $jpegSource
             SevenZip = $SevenZip
             Epoch = $Epoch
             Offline = $Offline

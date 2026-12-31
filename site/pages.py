@@ -81,6 +81,16 @@ def faq(d):
 
 
 def performance(d, measurements):
+    # Same-host lake-24MP.jpg zoom comparison, measured before the version bump.
+    yield "x64-zoom", d["zoom_bench"], (
+        paragraph(d["zoom_context"])
+        + table(("x64", "v1.2.0", "5c1c194"), [
+            (d["zoom_time"], "135.73 ms", "5.05 ms"),
+            (d["peak"], "75.03 MiB", "9.11 MiB"),
+        ])
+        + paragraph(d["zoom_method"])
+        + f'<a href="{d["repo"]}/actions/runs/52972656945/job/164012179060">{d["bench_link"]}</a>'
+    )
     # Medians from the v1.2.0 tag run. Never relabel these for a newer release.
     cases = [(d["first"], "33.54", "31.67"), (d["full"], "127.07", "118.93"),
              (d["zoom_time"], "144.96", "5.55"), (d["peak"], "75.02", "10.53")]
