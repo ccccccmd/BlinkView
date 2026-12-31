@@ -12,7 +12,10 @@ menu.addEventListener('click', event => {
   setMenu(open);
   if (open && !event.detail) nav.querySelector('a').focus();
 });
-matchMedia('(min-width: 861px)').addEventListener('change', () => setMenu(false));
+matchMedia('(min-width: 861px)').addEventListener('change', event => {
+  // Entering the mobile layout can be reported after the first menu click.
+  if (event.matches) setMenu(false);
+});
 document.addEventListener('click', event => {
   if (!menu.contains(event.target)) setMenu(false);
 });

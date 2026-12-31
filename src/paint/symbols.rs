@@ -53,7 +53,7 @@ impl Symbols {
             .or_insert_with(|| {
                 let size = n.clamp(1, 256) as usize;
                 let logo = matches!(icon, Icon::Brand);
-                let (symbols, offset) = mask_data(icon);
+                let mask = mask_data(icon);
                 let source = if logo { 64 } else { 48 };
                 let mut pixels = vec![0u8; size * size * 4];
                 let steps = if size < 32 { 3 } else { 2 };
@@ -72,7 +72,7 @@ impl Symbols {
                                         (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32,
                                     )
                                 } else {
-                                    (symbols[offset + index] as u32, fg)
+                                    (alpha(&mask, index) as u32, fg)
                                 };
                                 for (c, value) in rgb.iter_mut().enumerate() {
                                     *value += ((tint >> (8 * c)) & 255) * a
@@ -92,12 +92,26 @@ impl Symbols {
     }
 }
 
+// ARM64 reads the original table in place. Only x64 expands a mask.
+// Keep bounds errors at the sampling call site on both targets.
 #[cfg(target_arch = "aarch64")]
-fn mask_data(icon: Icon) -> (&'static [u8], usize) {
-    (SYMBOLS, icon as usize * 48 * 48)
+fn mask_data(icon: Icon) -> usize {
+    icon as usize * 48 * 48
+}
+
+#[cfg(target_arch = "aarch64")]
+#[track_caller]
+fn alpha(offset: &usize, index: usize) -> u8 {
+    SYMBOLS[*offset + index]
 }
 
 #[cfg(target_arch = "x86_64")]
-fn mask_data(icon: Icon) -> ([u8; 48 * 48], usize) {
-    (atlas::unpack(icon as usize), 0)
+fn mask_data(icon: Icon) -> [u8; 48 * 48] {
+    atlas::unpack(icon as usize)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[track_caller]
+fn alpha(mask: &[u8; 48 * 48], index: usize) -> u8 {
+    mask[index]
 }
