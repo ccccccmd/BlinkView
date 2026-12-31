@@ -36,7 +36,11 @@ static void failed(j_common_ptr c) {
     struct Session *s=(struct Session *)c;
     longjmp(s->abort, 1);
 }
+#if defined(_M_ARM64)
+#include "progressive_arm64.h"
+#else
 #include "progressive.h"
+#endif
 
 static void quiet(j_common_ptr c,int level){
     if (level < 0) {

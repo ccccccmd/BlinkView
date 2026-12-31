@@ -22,7 +22,7 @@ impl Candidate {
             || input.h > 4096
             || input.w < fit.w
             || input.h < fit.h
-            || input.pixels() > fit.pixels() * 2
+            || input.pixels() > fit.pixels() * GRID_RATIO
             || !delta::available()
         {
             return None;
@@ -30,7 +30,7 @@ impl Candidate {
         let budget = (fit.w as usize * 3).next_multiple_of(4) * fit.h as usize;
         // Leave room for the row index and the bounded GDI scanline scratch.
         let limit = budget.checked_sub(4 * input.h as usize + 56 * 1024)?;
-        if limit < input.pixels() as usize {
+        if limit < input.pixels() as usize / MIN_DIVISOR {
             return None;
         }
         let mut offsets = Vec::new();
@@ -69,23 +69,23 @@ impl Candidate {
         let n = index.offsets.len() + 1;
         let stride = (index.fit.w as usize * 3).next_multiple_of(4);
         let budget = stride * index.fit.h as usize;
-        // The first n-1 input rows can complete at most ceil((n-1)*h/H)
-        // output rows. Reserve enough room to replay the entire prefix
-        // in place, even when a smooth sky precedes a noisy foreground.
+        let (offset, bytes) = locate(&b.pixels, index, self.cursor, bytes);
+        // Reserve space for in-place replay up to each row's actual
+        // source offset, including references back to an earlier row.
         let written = ((n - 1) * index.fit.h as usize).div_ceil(b.size.h as usize) * stride;
-        let gap = self.gap.max(written.saturating_sub(self.cursor));
+        let gap = self.gap.max(written.saturating_sub(offset));
         let end = self.cursor + bytes + 8;
-        // Once even verbatim BGRA would fit in the remaining room, no
-        // future row can require a fallback. This matters for the last
-        // few rows, where rounding can consume the entire replay margin.
+        // Once verbatim BGRA fits in the remaining room, the last rows
+        // cannot require a fallback, even if rounding consumes the gap.
         let remaining = (b.size.h as usize - n) * row.len() * 4;
         let guaranteed = end + remaining + 26 <= self.limit;
-        let too_dense = n >= 32 && (self.cursor + bytes) * b.size.h as usize > self.limit * (n + 8);
+        let too_dense =
+            n >= PROBE && (self.cursor + bytes) * b.size.h as usize > self.limit * (n + 8);
         if end > self.limit || (!guaranteed && (end + gap > budget || too_dense)) {
             return false;
         }
         self.gap = gap;
-        index.offsets.push(self.cursor as u32);
+        index.offsets.push(offset as u32);
         self.cursor += bytes;
         true
     }
@@ -154,6 +154,37 @@ impl Bitmap {
     }
 }
 
+// A 2x linear reduction can have four times the fitted pixel count.
+// On ARM64 try a short prefix before rejecting the larger grid. Its row
+// index can point at matching bytes already inside the same fit allocation.
+const GRID_RATIO: u64 = if cfg!(target_arch = "aarch64") { 4 } else { 2 };
+const MIN_DIVISOR: usize = if cfg!(target_arch = "aarch64") { 2 } else { 1 };
+const PROBE: usize = if cfg!(target_arch = "aarch64") {
+    96
+} else {
+    32
+};
+
+#[inline(always)]
+fn locate(data: &[u8], index: &RowIndex, cursor: usize, bytes: usize) -> (usize, usize) {
+    #[cfg(target_arch = "aarch64")]
+    {
+        // A row is self-delimiting for a fixed width. Compare all its
+        // bytes, never a checksum, before taking a reference. Bound the
+        // search independently of image height.
+        let row = &data[cursor..cursor + bytes];
+        for &start in index.offsets.iter().rev().take(64) {
+            let start = start as usize;
+            if start + bytes <= cursor && data[start..start + bytes] == *row {
+                return (start, 0);
+            }
+        }
+    }
+    #[cfg(target_arch = "x86_64")]
+    let _ = (data, index);
+    (cursor, bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,12 +227,14 @@ mod tests {
         assert!(!grid.push(&[[0; 4]; 3]));
         assert!(grid.finish().is_err());
         let smooth = vec![[51, 29, 30, 255]; input.w as usize];
-        let noisy: Vec<_> = (0..input.w)
-            .map(|i| {
-                let v = i.wrapping_mul(0x9e3779b9).to_be_bytes();
-                [v[0], v[1], v[2], 255]
-            })
-            .collect();
+        let noisy = |y: u32| -> Vec<_> {
+            (0..input.w)
+                .map(|i| {
+                    let v = (i + 3 * y).wrapping_mul(0x9e3779b9).to_be_bytes();
+                    [v[0], v[1], v[2], 255]
+                })
+                .collect()
+        };
         let mut grid = Candidate::new(input, fit).unwrap();
         for _ in 0..input.h {
             assert!(grid.push(&smooth));
@@ -215,11 +248,11 @@ mod tests {
             let mut grid = Candidate::new(input, fit).unwrap();
             let ptr = grid.bitmap.pixels.as_ptr();
             let mut reference = Reducer::new(input, fit).unwrap();
-            let source = |y| if y < split { &smooth } else { &noisy };
+            let source = |y| if y < split { smooth.clone() } else { noisy(y) };
             for y in 0..input.h {
                 assert!(reference.push(y, source(y).as_flattened()));
             }
-            let failed = (0..input.h).find(|&y| !grid.push(source(y))).unwrap();
+            let failed = (0..input.h).find(|&y| !grid.push(&source(y))).unwrap();
             assert!(failed >= split);
             let mut reduced = grid.fallback().unwrap();
             for y in failed..input.h {
