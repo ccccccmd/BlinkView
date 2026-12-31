@@ -199,9 +199,15 @@ impl Canvas<'_> {
                     };
                     if region == COMPLEXREGION {
                         let mut draw = draw;
-                        for y in (visible.y..visible.b()).step_by(64) {
+                        // Reject the gaps between controls before expanding JPEG rows.
+                        let step = if cfg!(target_arch = "x86_64") && b.encoded() {
+                            16
+                        } else {
+                            64
+                        };
+                        for y in (visible.y..visible.b()).step_by(step as usize) {
                             let band =
-                                Rect::new(visible.x, y, visible.w, (visible.b() - y).min(64));
+                                Rect::new(visible.x, y, visible.w, (visible.b() - y).min(step));
                             if RectVisible(dc, &raw(band)) != 0 {
                                 crate::raster::bands(b, r, band, &mut draw);
                             }

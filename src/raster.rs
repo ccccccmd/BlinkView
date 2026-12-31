@@ -51,7 +51,7 @@ fn blend_rows(out: &mut [Pixel], top: &[Pixel], bottom: &[Pixel], fraction: u16)
 
 pub fn bands(bmp: &Bitmap, dest: Rect, clip: Rect, mut emit: impl FnMut(Rect, &[Pixel])) {
     let width = clip.w as usize;
-    let height = clip.h.min(if bmp.encoded() { 16 } else { 64 }) as usize;
+    let height = clip.h.min(band_height(bmp, width)) as usize;
     let first = clip.x - dest.x;
     let plan = Plan::new(bmp.size.w, dest.w, first, clip.w);
     let (pixels, _) = bmp.pixels.as_chunks::<4>();
@@ -104,6 +104,19 @@ fn blend_tail(out: &mut [Pixel], top: &[Pixel], bottom: &[Pixel], fraction: u16)
     for ((v, &a), &b) in out.as_flattened_mut().iter_mut().zip(upper).zip(lower) {
         *v = ((a as u16 * (256 - fraction) + b as u16 * fraction + 128) >> 8) as u8;
     }
+}
+
+fn band_height(bmp: &Bitmap, width: usize) -> i32 {
+    if !bmp.encoded() {
+        return 64;
+    }
+    // A scalar tap per column bounds the x64 vector plan too. Reserve
+    // an expanded source row and two horizontally sampled rows before
+    // growing the existing 16-row band. Cap GDI calls at 64 rows.
+    let scratch = size_of::<Pixel>() * bmp.size.w as usize
+        + (size_of::<Tap>() + 2 * size_of::<Pixel>()) * width;
+    let row = size_of::<Pixel>() * width.max(1);
+    (bmp.band_budget().saturating_sub(scratch) / row).clamp(16, 64) as i32
 }
 
 #[cfg(test)]
@@ -160,6 +173,57 @@ mod tests {
                 blend_tail(&mut expected[..n], &top[..n], &bottom[..n], fraction);
                 assert_eq!(actual, expected);
             }
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn jpeg_bands_spend_only_the_space_saved_by_a_retained_grid() {
+        use crate::pixels::Candidate;
+        if !(is_x86_feature_detected!("ssse3") && is_x86_feature_detected!("bmi2")) {
+            return;
+        }
+        let input = Size::new(1500, 1000);
+        let make = |fit| {
+            let mut grid = Candidate::new(input, fit).unwrap();
+            let mut row = vec![[0; 4]; input.w as usize];
+            for y in 0..input.h {
+                for (x, p) in row.iter_mut().enumerate() {
+                    *p = [x as u8, (y % 7) as u8, (x >> 3) as u8, 255];
+                }
+                assert!(grid.push(&row));
+            }
+            grid.finish().unwrap()
+        };
+        let large = make(input.fit(Size::new(1260, 749)));
+        assert_eq!(band_height(&large, 1260), 16);
+
+        let small = make(input.fit(Size::new(901, 592)));
+        assert_eq!(band_height(&small, 901), 64);
+        // A very wide zoom leaves little room for the output band.
+        assert_eq!(band_height(&small, 32768), 16);
+        let available = small.band_budget();
+        for w in [3840, 7680, 12288] {
+            let h = band_height(&small, w) as usize;
+            let used = 4 * 1500 + w * (size_of::<Tap>() + 8 + 4 * h);
+            assert!((16..=64).contains(&h));
+            assert!(h == 16 || used <= available);
+            assert!(h == 64 || used + w * 4 > available);
+        }
+
+        let raw = Bitmap::from_raw(input, small.bgra());
+        assert_eq!(band_height(&raw, 901), 64);
+        let dest = Rect::new(-80, -60, 1066, 710);
+        let clip = Rect::new(2, 3, 899, 587);
+        let mut reference = Vec::new();
+        bands(&raw, dest, clip, |_, p| reference.extend_from_slice(p));
+        for step in [16, 64, clip.h] {
+            let mut actual = Vec::new();
+            for y in (clip.y..clip.b()).step_by(step as usize) {
+                let part = Rect::new(clip.x, y, clip.w, (clip.b() - y).min(step));
+                bands(&small, dest, part, |_, p| actual.extend_from_slice(p));
+            }
+            assert!(actual == reference);
         }
     }
 

@@ -194,6 +194,20 @@ fn locate(data: &[u8], index: &RowIndex, cursor: usize, bytes: usize) -> (usize,
     (cursor, bytes)
 }
 
+impl Bitmap {
+    // For reductions above 2:1 by area, x64 previously kept a plain
+    // BGR fit. Only this new class of grids can spend its savings on
+    // wider GDI bands. Count allocated capacity, including the index.
+    pub(crate) fn band_budget(&self) -> usize {
+        let Some(index) = &self.rows else { return 0 };
+        if cfg!(target_arch = "aarch64") || self.size.pixels() <= 2 * index.fit.pixels() {
+            return 0;
+        }
+        let stride = (index.fit.w as usize * 3).next_multiple_of(4);
+        (stride * index.fit.h as usize).saturating_sub(self.cost())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

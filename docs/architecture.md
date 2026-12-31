@@ -58,6 +58,10 @@ On x64, the [row codec](../src/pixels/rows/delta.rs) requires SSSE3 and BMI2. Ea
 
 x64 的[行编码](../src/pixels/rows/delta.rs) 需要 SSSE3 和 BMI2。每八个像素用一个字节记录 G、B−G 和 R−G 三组差值的位宽。写入时保留有符号差值的低位，读取时先扩展符号位，再逐像素还原。支持 AVX2 时，一次还原八个像素，[行间插值](../src/raster/vertical.rs) 的取整结果与通用算法一致。缺少行编码所需指令的机器直接使用适窗图。
 
+On x64, a retained JPEG grid with more than twice the fitted pixel count can use the bytes saved over a fitted BGR image for larger [GDI batches](../src/raster.rs). After allowing for the row index, an expanded row, the filter and two sampled rows, the output band can grow from 16 to 64 lines. For disjoint control repaints, GDI checks visibility in 16-line strips before expanding rows.
+
+x64 保留的 JPEG 网格超过适窗图像素数的两倍时，[GDI 绘制](../src/raster.rs)可使用相对适窗 BGR 图节省的空间。在扣除行索引、展开行、插值参数和两行采样结果后，每批输出可从 16 行增加到最多 64 行。局部刷新多个控件时，先按 16 行检查可见区域，跳过中间无须重绘的部分。
+
 On ARM64 the [NEON codec](../src/pixels/rows/arm64.rs) uses a single header byte when both color differences stay constant. On large opens [row packing](../src/jpeg/strips/pipeline.rs) can run alongside the decoder. Two reusable buffers each hold at most 64 KiB. The worker exits before the decoder returns, including on cancellation. Allocation or thread creation failure falls back to synchronous processing.
 
 ARM64 使用 [NEON 行编码](../src/pixels/rows/arm64.rs)。两组色差都不变化时，块头只占一个字节。打开大图时，[逐行编码](../src/jpeg/strips/pipeline.rs) 可与解码并行，轮流使用两个各不超过 64 KiB 的缓冲区。即使取消解码，也会等辅助线程退出。内存分配或线程创建失败时改用同步处理。
