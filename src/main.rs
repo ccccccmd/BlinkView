@@ -5,6 +5,9 @@ mod cache;
 mod codec;
 mod geometry;
 mod header;
+#[cfg(feature = "heap-probe")]
+#[path = "../bench/heap_probe.rs"]
+mod heap_probe;
 mod jobs;
 mod jpeg;
 mod language;
@@ -31,5 +34,7 @@ fn main() {
         .map(|p| std::path::absolute(&p).unwrap_or(p))
         .collect();
     let exit = window::run(files, start, language);
+    #[cfg(feature = "heap-probe")]
+    heap_probe::snapshot(heap_probe::CLOSED);
     std::process::exit(exit)
 }

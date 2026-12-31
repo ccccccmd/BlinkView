@@ -101,6 +101,10 @@ fn hit_test(hwnd: HWND, lp: LPARAM) -> isize {
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
+            #[cfg(feature = "heap-probe")]
+            crate::heap_probe::SNAPSHOT if lp == 0 => {
+                return crate::heap_probe::snapshot(wp) as isize;
+            }
             // Use the whole window as the client from the initial RECT request.
             // A later frame-change round trip is unnecessary.
             WM_NCCALCSIZE => {

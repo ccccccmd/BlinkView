@@ -7,6 +7,7 @@ param(
     [string]$SevenZip="$env:ProgramFiles\7-Zip\7z.exe",
     [string]$ExpectedSha256,
     [switch]$Offline,
+    [switch]$HeapProbe,
     [switch]$Check
 )
 $ErrorActionPreference='Stop'
@@ -76,6 +77,7 @@ try {
     foreach ($name in 'libkernel32.a','libmsvcrt.a','libntdll.a') {
         Copy-Item -LiteralPath (Join-Path $runtime $name) -Destination $imports
     }
+    if ($HeapProbe) { $flags+=@('--features','heap-probe') }
     & cargo rustc @flags --bin BlinkView -- "-Lnative=$imports"
     if ($LASTEXITCODE) { throw 'Release build failed' }
     $digest=Get-FileHash -LiteralPath (Join-Path $target 'release\BlinkView.exe') -Algorithm SHA256

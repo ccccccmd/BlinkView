@@ -135,3 +135,26 @@ python bench/zoom.py --desktop --exe $case --runs 9 --memory --out bench/out/zoo
 Repeat `--exe label=path` to alternate builds. The paint pass sends one +120 wheel message, reads nine rows from each client print for 250 ms and checks again at the settled event. The first sample that matches every later sample defines `stable_ms`. It includes the cost of printing. It cannot measure physical monitor latency or prove equality outside the sampled rows. The memory pass posts one message without any prints and reads private commit and its process peak at the settled event.
 
 可重复传入 `--exe 标签=路径` 交替运行多个版本。画面测试同步发送一格滚轮输入，在 250 毫秒内多次绘制客户区并取九行像素，到稳定采样点再检查一次。从第一次与后续采样都一致的画面计算 `stable_ms`，含外部绘制开销，无法推断显示器实际延迟或其他行的像素。内存测试只投递一格滚轮输入，等到稳定采样点读取进程私有提交量与峰值。
+
+## Windows x64 heap diagnostics · 堆内存专项
+
+The `experiment/x64-heap` workflow builds an instrumented candidate and a separate,
+instrumented copy of the pinned v1.2.0 source. It never packages either executable.
+The `heap-probe` feature is off by default. Use it only on a disposable benchmark
+build. With the normal x64 build prerequisites installed, run in a clean checkout:
+
+~~~powershell
+./scripts/reproduce.ps1 -Epoch 1798586510 -HeapProbe -Zig zig.exe
+python -B bench/heap.py target/release/BlinkView.exe --desktop --out bench/out/heap
+~~~
+
+Each build runs a small PNG control and a mixed album in separate processes. Compare
+the first and last five post-eviction snapshots within each process. Check the
+corpus digest and dimensions before comparing runs. `live_bytes` includes Rust
+allocations. `small_bytes` covers 256–511 B blocks, while `exact256` counts
+only 256 B blocks. `summary_gap` is the sum of absolute differences between two
+successive Windows heap measurements. Nonzero values can occur during concurrent
+allocations. A passing job verifies trace completeness. It cannot prove absence
+of leaks.
+
+此工作流只在实验分支运行。两版使用相同探针，分别运行小 PNG 对照和混合相册。每组记录空闲、自动回收和恢复翻图三个时点。先核对素材摘要和窗口尺寸，再比较各进程回收后最早与最后 5 次的中位数。系统堆在用量已包含 Rust 分配，不能重复相加。探针会暂停堆操作，结果不用于比较速度。仅保留计数、大小和校验摘要，不上传图片、内存地址或程序。

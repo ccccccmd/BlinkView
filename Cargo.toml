@@ -11,6 +11,9 @@ description = "Small, on-demand native Windows picture viewer"
 name = "BlinkView"
 path = "src/main.rs"
 
+[features]
+heap-probe = []
+
 [dependencies]
 libwebp-sys = { version = "=0.14.5", default-features = false }
 windows = { version = "=0.62.2", default-features = false, features = [
