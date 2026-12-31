@@ -156,26 +156,39 @@ impl Bitmap {
 
 #[inline(always)]
 fn remaining_bound(rows: usize, width: usize) -> usize {
-    // Eight pixels need at most a two-byte header and 3 x 8 bytes.
-    // The tail is verbatim BGRA. The caller accounts for the padding.
-    rows * (width / 8 * 26 + width % 8 * 4)
+    // The header takes one byte on x64 and up to two on ARM64.
+    // Each plane needs at most eight bytes. The tail is verbatim BGRA.
+    // The caller already counted the final eight readable padding bytes.
+    #[cfg(target_arch = "aarch64")]
+    const BLOCK_BYTES: usize = 26;
+    #[cfg(target_arch = "x86_64")]
+    use delta::BLOCK_BYTES;
+    rows * (width / 8 * BLOCK_BYTES + width % 8 * 4)
 }
 
 // A 2x linear reduction can have four times the fitted pixel count.
-// Probe a bounded prefix and use only the original fit allocation.
+// The grid can still fit if the image contains repeated rows or if
+// most of its color channels change by only a few levels per pixel.
 const GRID_RATIO: u64 = 4;
 const MIN_DIVISOR: usize = 2;
-const PROBE: usize = 96;
+// Limit replay on noisy input. x64 sees a full history of 64 rows
+// before deciding whether to continue packing.
+const PROBE: usize = if cfg!(target_arch = "aarch64") {
+    96
+} else {
+    64
+};
 
 #[inline(always)]
 fn locate(data: &[u8], index: &RowIndex, cursor: usize, bytes: usize) -> (usize, usize) {
-    // A row is self-delimiting for a fixed width. Only reference a
-    // complete, byte-identical row. Bound the search independently of height.
-    let row = &data[cursor..cursor + bytes];
+    // Rows are self-delimiting at a fixed width. A byte-for-byte match
+    // therefore identifies a whole row, even if its encoded length varies.
+    // Limit the search to recent rows, independent of image height.
+    let encoded = &data[cursor..cursor + bytes];
     for &start in index.offsets.iter().rev().take(64) {
-        let start = start as usize;
-        if start + bytes <= cursor && data[start..start + bytes] == *row {
-            return (start, 0);
+        let candidate = start as usize;
+        if candidate + bytes <= cursor && data[candidate..candidate + bytes] == *encoded {
+            return (candidate, 0);
         }
     }
     (cursor, bytes)

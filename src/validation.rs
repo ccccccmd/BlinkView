@@ -284,16 +284,20 @@ fn small_view_keeps_exact_jpeg_samples_within_fit_budget() {
     let src = Size::new(6000, 4000);
     let port = Size::new(901, 592);
     let step = src.fit_scale(port) * 1.2;
-    let name = "lake-24MP-seq.jpg";
-    let fitted = open(name, Goal::Fit(port), 0);
-    let photo = open(name, Goal::Open(port), 0);
-    let progressive = open("lake-24MP.jpg", Goal::Open(port), 0);
-    let original = open(name, Goal::Tile(src.bounds(), 0.25), 0);
-    for frame in [photo, progressive] {
-        assert!(frame.cost() <= fitted.cost());
-        assert!(frame.covers(src.bounds(), step));
-        assert!(frame.bitmap.bgra() == original.bitmap.pixels);
-        assert!(frame.bitmap.fitted().unwrap().pixels == fitted.bitmap.pixels);
+    for (name, alternate) in [
+        ("lake-24MP-seq.jpg", "lake-24MP.jpg"),
+        ("coast-24MP.jpg", "coast-progressive.jpg"),
+    ] {
+        let fitted = open(name, Goal::Fit(port), 0);
+        let photo = open(name, Goal::Open(port), 0);
+        let progressive = open(alternate, Goal::Open(port), 0);
+        let original = open(name, Goal::Tile(src.bounds(), 0.25), 0);
+        for frame in [photo, progressive] {
+            assert!(frame.cost() <= fitted.cost());
+            assert!(frame.covers(src.bounds(), step));
+            assert!(frame.bitmap.bgra() == original.bitmap.pixels);
+            assert!(frame.bitmap.fitted().unwrap().pixels == fitted.bitmap.pixels);
+        }
     }
 }
 

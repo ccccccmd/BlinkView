@@ -74,18 +74,37 @@ static jvirt_barray_ptr request_blocks(j_common_ptr c,int pool,boolean clear,
     p->raw=p->count*sizeof(JBLOCK);
     /* Reserve the original coefficient budget, commit only the pages
      * containing live data. Slots may share a page but never a byte. */
-    p->storage=VirtualAlloc(NULL,bytes,MEM_RESERVE,PAGE_READWRITE);
+    size_t reserve=bytes;
+#if !defined(_M_ARM64)
+    /* Keep the DC plane and live window outside the process heap. Both
+     * are zero-filled on commit, and released with the reserved bands. */
+    size_t work=(size_t)w*h*sizeof(JCOEF)+p->raw;
+    reserve+=work;
+#endif
+    p->storage=VirtualAlloc(NULL,reserve,MEM_RESERVE,PAGE_READWRITE);
     if (!p->storage) {
         s->error=4;
         failed(c);
     }
     p->length=workspace(c,p->bands*sizeof(size_t));
     memset(p->length,0,p->bands*sizeof(size_t));
+#if defined(_M_ARM64)
     p->dc=workspace(c,(size_t)w*h*sizeof(JCOEF));
     memset(p->dc,0,(size_t)w*h*sizeof(JCOEF));
     p->scratch=workspace(c,p->raw);
     p->rows=workspace(c,depth*sizeof(JBLOCKROW));
     p->rows[0]=workspace(c,p->raw);
+#else
+    uint8_t *window=VirtualAlloc(p->storage+bytes,work,MEM_COMMIT,PAGE_READWRITE);
+    if (!window) {
+        s->error=4;
+        failed(c);
+    }
+    /* VirtualAlloc rounds down to a page. Use the exact slot boundary. */
+    p->rows=workspace(c,depth*sizeof(JBLOCKROW));
+    p->rows[0]=(JBLOCKROW)(p->storage+bytes);
+    p->dc=(JCOEF *)(p->storage+bytes+p->raw);
+#endif
     for (JDIMENSION i=1; i<depth; ++i) p->rows[i]=p->rows[0]+(size_t)i*w;
     return (jvirt_barray_ptr)p;
 }
@@ -97,6 +116,10 @@ static void save_band(j_common_ptr c, struct Plane *p) {
         for (size_t i=0; i<p->count; ++i) dst[i]=blocks[i][0];
         return;
     }
+#if !defined(_M_ARM64)
+    /* Independent scan cursors never save a non-DC band. */
+    if (!p->scratch) p->scratch=workspace(c,p->raw);
+#endif
     size_t len=pack_band(blocks,p->count,p->scratch);
     uint8_t *slot=p->storage+p->active*p->raw;
     if (len>p->length[p->active] && !VirtualAlloc(slot,len,MEM_COMMIT,PAGE_READWRITE)) {

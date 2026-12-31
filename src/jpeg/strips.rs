@@ -168,8 +168,12 @@ impl Strips {
     }
 }
 
+#[cfg(target_arch = "aarch64")]
 mod pipeline;
+#[cfg(target_arch = "aarch64")]
 pub(super) use pipeline::Feed;
+#[cfg(target_arch = "x86_64")]
+pub(super) type Feed = Strips;
 
 #[cfg(test)]
 mod tests {
