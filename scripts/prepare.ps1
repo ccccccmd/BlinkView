@@ -1,6 +1,7 @@
 # Prepare generated resources and the verified JPEG import. No machine-wide install.
 param(
   [string]$Archive,
+  [string]$JpegSource,
   [string]$Zig='zig.exe',
   [string]$SevenZip="$env:ProgramFiles\7-Zip\7z.exe"
 )
@@ -25,6 +26,27 @@ try {
     foreach ($header in 'jconfig.h','jpeglib.h','jerror.h','jmorecfg.h') {
         Copy-Item -LiteralPath "$unpacked\include\$header" -Destination "$out\include"
     }
+    # Build the same upstream sequential decoder with BMI2 enabled. Only
+    # the six required files from the matching source release are unpacked.
+    $name='libjpeg-turbo-3.2.2.tar.gz'
+    if (!$JpegSource) {
+        $JpegSource=Join-Path (Get-Location) ".local\$name"
+        if (!(Test-Path -LiteralPath $JpegSource)) {
+            Invoke-WebRequest "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.2/$name" -OutFile $JpegSource
+        }
+    }
+    $digest='6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a'
+    if ((Get-FileHash -LiteralPath $JpegSource).Hash -ne $digest) { throw 'Unexpected JPEG source checksum' }
+    $files='jinclude.h','jdhuff.c','jdhuff.h','jpegint.h','jstdhuff.c','jpegapicomp.h' |
+        ForEach-Object { "libjpeg-turbo-3.2.2/src/$_" }
+    & tar.exe -xzf $JpegSource -C "$out\include" --strip-components 2 @files
+    if ($LASTEXITCODE) { throw 'JPEG source extraction failed' }
+    # jconfig.h comes from the binary distribution. These are the internal
+    # build settings used by this module on the 64-bit LLVM target.
+    Set-Content -LiteralPath "$out\include\jconfigint.h" -Encoding ascii -Value @(
+        '#define SIZEOF_SIZE_T 8'
+        '#define INLINE __inline__ __attribute__((always_inline))'
+    )
     # The icon compiler rasterizes our own SVG paths locally.
     node assets/render.cjs --jpeg-bench
     if ($LASTEXITCODE) { throw 'Install playwright-core with Chromium or point PWCORE at an existing install' }

@@ -181,32 +181,17 @@ const PROBE: usize = if cfg!(target_arch = "aarch64") {
 
 #[inline(always)]
 fn locate(data: &[u8], index: &RowIndex, cursor: usize, bytes: usize) -> (usize, usize) {
-    // Rows are self-delimiting at a fixed width. A byte-for-byte match
-    // therefore identifies a whole row, even if its encoded length varies.
-    // Limit the search to recent rows, independent of image height.
+    let recent = index.offsets.iter().rev().take(64);
+    #[cfg(target_arch = "x86_64")]
+    let recent = delta::matching_headers(recent, data, cursor, bytes);
     let encoded = &data[cursor..cursor + bytes];
-    for &start in recent(index, data, encoded) {
+    for &start in recent {
         let candidate = start as usize;
         if candidate + bytes <= cursor && data[candidate..candidate + bytes] == *encoded {
             return (candidate, 0);
         }
     }
     (cursor, bytes)
-}
-
-// Most photos have no repeated rows. Reject different headers before
-// asking memcmp to compare the entire compressed scanline.
-#[inline(always)]
-fn recent<'a>(
-    index: &'a RowIndex,
-    data: &'a [u8],
-    encoded: &'a [u8],
-) -> impl Iterator<Item = &'a u32> {
-    index.offsets.iter().rev().take(64).filter(move |&&start| {
-        cfg!(target_arch = "aarch64")
-            || encoded.len() < 8
-            || data[start as usize..].first_chunk::<8>() == encoded.first_chunk::<8>()
-    })
 }
 
 #[cfg(test)]

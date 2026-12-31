@@ -16,6 +16,23 @@
 #include <io.h>
 #include <stdlib.h>
 
+#if defined(__x86_64__)
+#include <cpuid.h>
+
+/* GNU ld redirects the sequential Huffman initializer here. The original
+ * object still supplies the portable path and all progressive helpers. */
+extern void __real_jinit_huff_decoder(j_decompress_ptr d);
+extern void bv_init_bmi2(j_decompress_ptr d);
+
+void __wrap_jinit_huff_decoder(j_decompress_ptr d) {
+    unsigned a,b,c,other;
+    if (__get_cpuid_count(7,0,&a,&b,&c,&other) && (b&bit_BMI2))
+        bv_init_bmi2(d);
+    else
+        __real_jinit_huff_decoder(d);
+}
+#endif
+
 typedef int (*Check)(void *context, int preview);
 typedef int (*Strip)(void *context, uint32_t start, uint32_t count);
 struct Request {

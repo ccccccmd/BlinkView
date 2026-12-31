@@ -30,37 +30,37 @@ On entering fit width, GDI can draw the navigation panel while the worker decode
 
 支持 AVX2 时，横向缩放预先计算每组四个输出像素在相邻八个源像素中的位置。其余情况使用 SSE2 或逐像素计算。各条路径的权重和取整方式相同。只有确认不带透明度的 WIC 格式才跳过棋盘背景合成。
 
+For sequential JPEGs, the x64 [build](../rebuild-codec.ps1) compiles the Huffman decoder from the same verified libjpeg-turbo release with BMI2 enabled. The [C bridge](../codec/jpeg.c) checks CPUID once per decoder initialization. Only the extra object requires BMI2. Processors without it keep the original library path. ARM64 uses its own archive.
+
+x64 [构建脚本](../rebuild-codec.ps1) 先校验同一版本的 libjpeg-turbo 源码包，再为顺序式 JPEG 的霍夫曼解码模块额外编译一份 BMI2 版本。[C 接口](../codec/jpeg.c) 在解码器初始化时检查 CPU 能力，无 BMI2 时调用原有版本。ARM64 继续使用独立的库。
+
 ## Preview and navigation · 预览与翻图
 
-When a progressive JPEG starts with an interleaved DC-only scan, the [virtual block callbacks](../codec/progressive.h) keep one coefficient per block and a small row window for the first component. Other components use zeroed pages from the start. libjpeg-turbo still decodes the image. Later scans expand rows of the first component as needed. Only the last forward, non-smoothed output pass can return an already consumed prefix of each plane. The first component releases 2 MiB. Each dimension subsampled by at least two halves that threshold for the other components, down to 512 KiB for 4:2:0. Other scan layouts use the default memory manager.
+For a large progressive JPEG with an interleaved DC-only first scan, the [decoder](../codec/progressive.h) keeps one DC value per block for the preview. With an input of up to 8 MiB and at most twelve more compatible scans, [libjpeg cursors](../codec/scans.h) apply refinements in file order to one band at a time. The decoder reads the input in chunks of at most 128 KiB until the preview is ready. It reads and indexes the remaining bytes after delivering the preview.
 
-渐进式 JPEG 首次扫描覆盖全部分量且只含直流系数时，第一分量的每个块先保存一个系数，另留少量工作行。其余分量直接使用系统零页。后续扫描按需逐行展开第一分量。只有最后一次按顺序输出且关闭块平滑时，才归还已经读过的前缀。第一分量的阈值是 2 MiB，其他分量每有一个方向的采样数减半，阈值也减半。4:2:0 的色度分量读完 512 KiB 即可释放该段内存。其他扫描布局沿用 libjpeg-turbo 默认内存管理。
+大型渐进式 JPEG 的首轮扫描如果只含全部分量的直流系数，[解码器](../codec/progressive.h) 为每个块保留一个直流值来生成预览。压缩文件不超过 8 MiB、后续扫描不超过 12 轮且布局兼容时，[各轮扫描](../codec/scans.h) 按文件顺序细化同一行带。生成预览前每次最多读取 128 KiB，交付预览后再读取剩余内容并建立索引。
+
+When the input is too large or its scans need a single reader, the decoder saves the bands between scans. It packs groups of 16 coefficients with [SSE2](../codec/bands_x64.h) or [NEON](../codec/bands_arm64.h), keeping dense bands verbatim. The limit still applies to the uncompressed coefficient size. On x64 the DC plane and working rows share a reservation with the bands. Packing scratch is allocated on first use. Completion, cancellation and errors release the workspace. Other first-scan layouts keep libjpeg’s default memory manager.
+
+如果文件更大或只能顺序读取，解码器会在两轮扫描之间暂存系数。每 16 个系数一组，用 [SSE2](../codec/bands_x64.h) 或 [NEON](../codec/bands_arm64.h) 无损压缩。压缩无收益的行带保留原值，容量上限仍按未压缩的系数计算。x64 把直流系数和工作行放在同一段预留地址空间里，首次需要压缩时才申请临时缓冲区。完成、取消和出错时都会释放这些内存。首轮扫描布局不符合条件时，沿用 libjpeg 默认的内存管理。
 
 A folder scan stores one parent path and sorted names. A shared prefix is compared once, keeping numeric runs intact. For 256 or more names, the album keeps a single UTF-8 buffer with byte offsets when all names allow lossless conversion. Otherwise it retains the original Windows strings. An explicit selection keeps full paths from every folder. Both caches use positions in the current album. Opening another album invalidates pending work and clears the caches. Prefetch waits until sorting finishes.
 
 单目录只存一份父路径和排好序的文件名。排序时跳过相同的前缀，保留完整的连续数字。文件名达到 256 个时，用一段 UTF-8 文本和偏移量保存。只要有一个文件名无法无损转换，就保留所有原始系统字符串。跨目录多选保留完整路径。两类缓存以当前列表的序号为键。切换列表时取消旧任务并清空缓存，排序完成后才允许预取。
 
-### Windows ARM64 · ARM64 原生版
+### One wheel step · 单格放大
 
-On large opens, [row packing](../src/jpeg/strips/pipeline.rs) can overlap the JPEG reader. Two reusable slots each hold at most 64 KiB. Only initialized bytes enter the queue. The helper exits before the decode returns, including on cancellation. The synchronous path remains available if a slot or a thread cannot be allocated.
+When opening an upright JPEG, BlinkView can keep the scaled decoder output for a 1.2× zoom. The grid must cover the requested scale, fit within 4096 pixels per side and contain at most four times as many pixels as the fitted image. The [row index](../src/pixels/rows.rs) and lossless rows share the fitted BGR budget. A row can reference one of the previous 64 rows only after a byte-for-byte match. If packing fails, the decoder replays the accepted rows in place and continues the ordinary fit. Later zooms request missing detail on demand. Navigation, prefetch, thumbnails and progressive previews skip this step.
 
-直接打开大图时，[行编码](../src/jpeg/strips/pipeline.rs) 可与 JPEG 读取并行进行。两个可复用的缓冲区各不超过 64 KiB，只接收已经写好的像素。无论成功还是取消，解码返回前都会等辅助线程退出。无法分配缓冲区或创建线程时沿用同步路径。
+直接打开方向正常的 JPEG 时，BlinkView 会尝试保留足够放大一格（1.2 倍）的像素。解码结果每边不超过 4096 像素，总像素数最多为适窗图的四倍。无损编码后的像素和[行索引](../src/pixels/rows.rs) 共用适窗 BGR 图的内存预算。每行最多回查前 64 行，逐字节相同时才复用。空间不足时，在原缓冲区内还原已接收的行并完成适窗缩放，放大时再按需解码。翻图、预取、缩略图和渐进式预览都跳过这一步。
 
-For progressive JPEGs starting with a shared DC scan, the [ARM64 scan reader](../codec/scans_arm64.h) can keep up to twelve subsequent libjpeg cursors over a single compressed input of at most 8 MiB. Input pages are committed in 128 KiB chunks until the preview is sent. Only then does the decoder read and index the remaining scans. It replays the frame and table headers, then advances each scan in order over a shared band before the inverse DCT. Each cursor checks the previous scan’s coefficient precision. The original decoder owns preview and output. The input snapshot, cursors and coefficient storage are freed on success, error or cancellation.
+On x64, the [row codec](../src/pixels/rows/delta.rs) requires SSSE3 and BMI2. Each eight-pixel block has one byte describing three widths for changes in G, B−G and R−G. Rounding a field width up only adds leading zeros. AVX2 can restore eight pixels at once and [blend rows](../src/raster/vertical.rs) with the same rounding as the portable path. CPUs without the required packing instructions use the fitted image.
 
-对于以全分量直流扫描开始的渐进式 JPEG，[ARM64 扫描读取器](../codec/scans_arm64.h) 在最多 8 MiB 的压缩输入上为后续至多 12 轮扫描分别保留 libjpeg 读取位置。交付预览前，解码器每次只为最多 128 KiB 输入提交内存，之后再读取剩余数据并建立扫描索引。各轮按文件顺序更新同一带的系数，经过精度检查后再做反变换。预览和最终输出由原解码器负责。成功、取消或失败都会释放临时内存。
+x64 的[行编码](../src/pixels/rows/delta.rs) 需要 SSSE3 和 BMI2。每八个像素用一个字节记录 G、B−G 和 R−G 三组差值的位宽。位宽向上取整时只补零，所有像素都能完整还原。支持 AVX2 时，一次还原八个像素，[行间插值](../src/raster/vertical.rs) 的取整结果与通用算法一致。缺少行编码所需指令的机器直接使用适窗图。
 
-For other scan layouts or larger inputs, the [ARM64 decoder](../codec/progressive_arm64.h) keeps one working band per JPEG component. It stores DC values separately. Between AC scans it packs each group of 16 coefficients at its smallest supported width, with a raw fallback for dense bands. The original per-image limit still applies to the uncompressed dimensions. Only the pages needed for each band are committed. Temporary storage belongs to the current decode.
+On ARM64 the [NEON codec](../src/pixels/rows/arm64.rs) uses a single header byte when both color differences stay constant. On large opens [row packing](../src/jpeg/strips/pipeline.rs) can run alongside the decoder. Two reusable buffers each hold at most 64 KiB. The worker exits before the decoder returns, including on cancellation. Allocation or thread creation failure falls back to synchronous processing.
 
-其他布局或更大的输入沿用原路径。[ARM64 解码器](../codec/progressive_arm64.h) 为每个 JPEG 分量保留一个工作区，单独保存直流系数。相邻扫描之间，每 16 个交流系数按实际范围无损压缩。压缩后更大的数据带直接保存原值。解码前仍按未压缩尺寸检查内存上限，解码时按需提交内存页。解码结束或取消时释放临时存储。
-
-The [ARM64 row codec](../src/pixels/rows/arm64.rs) stores signed differences in groups of eight pixels. If both B−G and R−G stay constant, one byte describes the entire block header. Drawing restores just the green values and adds the saved differences. This lossless format lives only in memory.
-
-[ARM64 行编码](../src/pixels/rows/arm64.rs) 每八个像素保存一组有符号差值。若 B−G 和 R−G 都保持不变，块头只需一个字节。绘制时只需还原绿色通道，再加上这两个差值就能得到原来的像素。这种无损格式只在内存中使用。
-
-For the first wheel step, the [row index](../src/pixels/rows.rs) may refer to an earlier row only after a full byte comparison. The decoder tries up to twice the fitted width and height within the fitted image budget. If the grid does not fit, it replays the retained rows into the original allocation and requests detail on demand.
-
-为保留第一格放大所需的像素，ARM64 在原有适窗内存预算内尝试保存宽高最多为适窗图两倍的解码结果。[行索引](../src/pixels/rows.rs) 只复用逐字节相同的行。超出预算时，解码器在原缓冲区里还原已经收到的行并生成适窗图，放大时再按需读取细节。
+ARM64 使用 [NEON 行编码](../src/pixels/rows/arm64.rs)。两组色差都不变化时，块头只占一个字节。打开大图时，[逐行编码](../src/jpeg/strips/pipeline.rs) 可与解码并行，轮流使用两个各不超过 64 KiB 的缓冲区。即使取消解码，也会等辅助线程退出。内存分配或线程创建失败时改用同步处理。
 
 ## Memory · 内存
 
@@ -71,10 +71,6 @@ For the first wheel step, the [row index](../src/pixels/rows.rs) may refer to an
 [Fitted frames](../src/pixels.rs) can store three bytes per pixel with each row aligned to four bytes. The JPEG strip reducer writes BGR after interpolation. Opaque scaled WebP and WIC photos that already return 24-bit BGR can use the same storage. GDI draws it directly at native size. Zooming expands at most one extra source row at a time. Direct2D uploads up to 32 converted rows at a time. Scaled opaque WIC tiles and JPEG crops can use BGR as well. Transparent images and clipboard decodes keep BGRA.
 
 部分适窗画面每个像素只存三个颜色字节，每行补齐到四字节的倍数。分段缩放的 JPEG 在插值后保存 BGR，不透明的缩小版 WebP 和已经输出 24 位 BGR 的部分系统解码结果也可复用这种布局。等尺寸时 GDI 直接绘制，局部放大最多额外展开一行，Direct2D 每次最多转换并上传 32 行。缩放后的不透明 WIC 图块和 JPEG 局部区域也可以用 BGR。透明图和复制原图仍用 BGRA。
-
-[Direct JPEG opens](../src/pixels/rows.rs) may retain the scaled decoder grid for one 1.2× zoom step. This requires an upright image, a grid of at most 4096 pixels on each side, SSSE3 and BMI2. [Lossless row encoding](../src/pixels/rows/delta.rs) works on the opaque scaled pixels. It does not modify the source file. The fitted buffer pays for the encoded rows and index. If a row would exceed the budget, the decoder replays previous rows into that same allocation and continues fitting the rest of the image. Navigation, prefetch and thumbnails skip this encoding. With a progressive image, it applies only to the final pass.
-
-直接打开方向正常的 JPEG 时，程序会尝试保留足够放大一格的解码结果。缩小后的网格每边最多 4096 像素，处理器需支持 SSSE3 和 BMI2。逐行无损编码只处理已解码的不透明像素，原文件保持不变。编码结果和索引共用适窗图预算。某一行超出预算时，程序在原缓冲区内还原已读的行，接着完成适窗缩放。翻图、预取和缩略图跳过这一步。渐进式 JPEG 只在最后一遍解码时尝试保留网格。
 
 ## Local preferences · 本地设置
 

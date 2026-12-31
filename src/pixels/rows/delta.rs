@@ -74,6 +74,19 @@ static LAYOUT: [Layout; 256] = {
     }
     result
 };
+// A row starts with its layout tags. Reject different prefixes before
+// comparing the entire row. Short rows always get a full comparison.
+#[inline(always)]
+pub(super) fn matching_headers<'a>(
+    offsets: impl Iterator<Item = &'a u32>,
+    data: &'a [u8],
+    cursor: usize,
+    bytes: usize,
+) -> impl Iterator<Item = &'a u32> {
+    let prefix = data[cursor..].first_chunk::<8>();
+    offsets.filter(move |&&start| bytes < 8 || data[start as usize..].first_chunk::<8>() == prefix)
+}
+
 // Replicate each green channel into the blue and red positions.
 #[target_feature(enable = "ssse3")]
 fn green(p: __m128i) -> __m128i {

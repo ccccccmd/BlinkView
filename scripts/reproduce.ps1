@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory=$true)][int64]$Epoch,
     [string]$Zig='zig.exe',
     [string]$Archive,
+    [string]$JpegSource,
     [string]$SevenZip="$env:ProgramFiles\7-Zip\7z.exe",
     [string]$ExpectedSha256,
     [switch]$Offline,
@@ -53,7 +54,10 @@ try {
     if ($Offline -and !$Archive) {
         $Archive=(Resolve-Path -LiteralPath '.local\libjpeg-turbo-3.2.2-gcc-x64.exe').Path
     }
-    & .\scripts\prepare.ps1 -Zig $env:BLINKVIEW_ZIG -Archive $Archive -SevenZip $SevenZip
+    if ($Offline -and !$JpegSource) {
+        $JpegSource=(Resolve-Path -LiteralPath '.local\libjpeg-turbo-3.2.2.tar.gz').Path
+    }
+    & .\scripts\prepare.ps1 -Zig $env:BLINKVIEW_ZIG -Archive $Archive -JpegSource $JpegSource -SevenZip $SevenZip
     $flags=@('--release','--locked')
     if ($Offline) { $flags+='--offline' }
     if ($Check) {
