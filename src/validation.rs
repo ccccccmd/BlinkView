@@ -322,7 +322,7 @@ fn photo_scans_match_at_fit_and_at_the_first_zoom_step() {
     let port = Size::new(901, 592);
     for goal in [Goal::Fit(port), Goal::Open(port)] {
         let reference = open("coast-24MP.jpg", goal, 0);
-        for name in ["progressive", "restart", "many"] {
+        for name in ["progressive", "restart", "many", "comments"] {
             let path = sample(&format!("coast-{name}.jpg"));
             let partial = Cell::new(false);
             let frame = Decoder::default()

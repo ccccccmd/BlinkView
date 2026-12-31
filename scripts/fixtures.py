@@ -46,7 +46,7 @@ def jpeg_pair(encoder, variants):
                            check=True)
 
         if variants:
-            # Re-encode only the entropy stream. All three variants must
+            # Re-encode only the entropy stream. All variants must
             # reproduce every pixel of the same non-repeating coastal photo.
             tran = encoder.with_name('jpegtran.exe')
             scans = Path(tmp) / 'scans.txt'
@@ -58,6 +58,11 @@ def jpeg_pair(encoder, variants):
                                   ('many', ['-scans', scans])]:
                 subprocess.run([tran, *options, '-outfile', TARGET / f'coast-{name}.jpg',
                                 TARGET / 'coast-24MP.jpg'], check=True)
+
+            # Skip a JPEG comment that straddles the preview input boundary.
+            photo = (TARGET / 'coast-progressive.jpg').read_bytes()
+            comments = (b'\xff\xfe' + struct.pack('>H', 60002) + bytes(60000)) * 3
+            (TARGET / 'coast-comments.jpg').write_bytes(photo[:2] + comments + photo[2:])
 
             # An odd final MCU, a grayscale plane, and full-resolution
             # chroma with coefficients too wide for the compact modes.

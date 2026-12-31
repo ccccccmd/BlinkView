@@ -16,6 +16,9 @@ struct Scan {
 };
 
 struct Scans {
+    struct jpeg_source_mgr source;
+    FILE *file;
+    size_t size, loaded;
     struct Scan scan[BV_SCAN_LIMIT];
     unsigned count, created;
     JDIMENSION next;
@@ -28,8 +31,7 @@ static void close_scans(struct Scans *set) {
     if (!set) return;
     for (unsigned i=0; i<set->created; i++)
         jpeg_destroy_decompress(&set->scan[i].d);
-    free(set->input);
-    free(set);
+    VirtualFree(set,0,MEM_RELEASE);
 }
 
 /* Keep table redefinitions in order. Each cursor sees the frame header,
@@ -179,23 +181,45 @@ static int advance_scans(struct Session *s, JDIMENSION band) {
     return 1;
 }
 
-/* Take a bounded snapshot before libjpeg sees the input. Never keep
- * a second copy of a file or stage it on disk. */
+/* Reserve stable addresses for libjpeg but commit only the input needed
+ * for the DC preview. Never re-read that prefix on the multi-scan path. */
+static int extend_snapshot(struct Scans *set, size_t n) {
+    if (!n) return 1;
+    uint8_t *dst=set->input+set->loaded;
+    if (!VirtualAlloc(dst,n,MEM_COMMIT,PAGE_READWRITE) ||
+        fread(dst,1,n,set->file)!=n) return 0;
+    set->loaded+=n;
+    return 1;
+}
+
+static boolean preview_refill(j_decompress_ptr d) {
+    struct Scans *set=(struct Scans *)d->src;
+    size_t n=set->size-set->loaded;
+    if (n>(128u<<10)) n=128u<<10;
+    if (!n || !extend_snapshot(set,n)) failed((j_common_ptr)d);
+    set->source.next_input_byte=set->input+set->loaded-n;
+    set->source.bytes_in_buffer=n;
+    return TRUE;
+}
+
 static void scan_source(struct Session *s, FILE *file) {
     int64_t size=_filelengthi64(_fileno(file));
     if (size>=4 && size<=BV_INPUT_LIMIT) {
-        struct Scans *set=calloc(1,sizeof(*set));
-        if (set) {
-            set->input=malloc((size_t)size);
-            if (set->input && fread(set->input,1,(size_t)size,file)==(size_t)size &&
-                index_scans(set,(size_t)size)) {
-                s->store->scans=set;
-                jpeg_mem_src(&s->d,set->input,(unsigned long)size);
-                return;
-            }
-            close_scans(set);
-            if (fseek(file,0,SEEK_SET)) failed((j_common_ptr)s);
+        struct Scans *set=VirtualAlloc(NULL,sizeof(*set)+(size_t)size,
+                                       MEM_RESERVE,PAGE_READWRITE);
+        if (set && VirtualAlloc(set,sizeof(*set),MEM_COMMIT,PAGE_READWRITE)) {
+            /* Freshly committed pages are zero-filled. */
+            set->input=(uint8_t *)(set+1);
+            set->size=(size_t)size;
+            set->file=file;
+            set->source=(struct jpeg_source_mgr){
+                NULL,0,noop_source,preview_refill,skip_input,jpeg_resync_to_restart,noop_source
+            };
+            s->store->scans=set;
+            s->d.src=&set->source;
+            return;
         }
+        if (set) VirtualFree(set,0,MEM_RELEASE);
     }
     file_source(&s->d,file);
 }
@@ -203,7 +227,20 @@ static void scan_source(struct Session *s, FILE *file) {
 static int start_scans(struct Session *s) {
     struct BlockStore *store=s->store;
     struct Scans *set=store->scans;
-    if (!set || !store->count || !s->d.coef_bits || s->d.input_scan_number!=1) return 0;
+    if (!set) return 0;
+    size_t consumed=set->loaded-set->source.bytes_in_buffer;
+    if (!store->count || !s->d.coef_bits || s->d.input_scan_number!=1 ||
+        !extend_snapshot(set,set->size-set->loaded) || !index_scans(set,set->size)) {
+        /* Keep libjpeg's pending marker. Resume after the consumed bytes,
+         * not at the position reached by the input buffer's read-ahead. */
+        if (fseek(set->file,(long)consumed,SEEK_SET)) failed((j_common_ptr)s);
+        file_source(&s->d,set->file);
+        store->scans=NULL;
+        close_scans(set);
+        return 0;
+    }
+    set->source.next_input_byte=set->input+consumed;
+    set->source.bytes_in_buffer=set->size-consumed;
     for (unsigned i=0; i<store->count; i++) {
         struct Plane *p=&store->planes[i];
         if (p->dirty) save_band((j_common_ptr)s,p);

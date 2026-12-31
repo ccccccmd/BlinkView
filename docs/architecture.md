@@ -46,9 +46,9 @@ On large opens, [row packing](../src/jpeg/strips/pipeline.rs) can overlap the JP
 
 直接打开大图时，[行编码](../src/jpeg/strips/pipeline.rs) 可与 JPEG 读取并行进行。两个可复用的缓冲区各不超过 64 KiB，只接收已经写好的像素。无论成功还是取消，解码返回前都会等辅助线程退出。无法分配缓冲区或创建线程时沿用同步路径。
 
-For progressive JPEGs starting with a shared DC scan, the [ARM64 scan reader](../codec/scans_arm64.h) can keep up to twelve subsequent libjpeg cursors over a single compressed input of at most 8 MiB. It replays the frame and table headers, then advances each scan in order over a shared band before the inverse DCT. Each cursor checks the previous scan’s coefficient precision. The original decoder owns preview and output. The input snapshot, cursors and coefficient storage are freed on success, error or cancellation.
+For progressive JPEGs starting with a shared DC scan, the [ARM64 scan reader](../codec/scans_arm64.h) can keep up to twelve subsequent libjpeg cursors over a single compressed input of at most 8 MiB. Input pages are committed in 128 KiB chunks until the preview is sent. Only then does the decoder read and index the remaining scans. It replays the frame and table headers, then advances each scan in order over a shared band before the inverse DCT. Each cursor checks the previous scan’s coefficient precision. The original decoder owns preview and output. The input snapshot, cursors and coefficient storage are freed on success, error or cancellation.
 
-对于以全分量直流扫描开始的渐进式 JPEG，[ARM64 扫描读取器](../codec/scans_arm64.h) 在最多 8 MiB 的压缩输入上为后续至多 12 轮扫描分别保留 libjpeg 读取位置。各轮按文件顺序更新同一带的系数，经过精度检查后再做反变换。预览和最终输出由原解码器负责。成功、取消或失败都会释放临时内存。
+对于以全分量直流扫描开始的渐进式 JPEG，[ARM64 扫描读取器](../codec/scans_arm64.h) 在最多 8 MiB 的压缩输入上为后续至多 12 轮扫描分别保留 libjpeg 读取位置。交付预览前，解码器每次只为最多 128 KiB 输入提交内存，之后再读取剩余数据并建立扫描索引。各轮按文件顺序更新同一带的系数，经过精度检查后再做反变换。预览和最终输出由原解码器负责。成功、取消或失败都会释放临时内存。
 
 For other scan layouts or larger inputs, the [ARM64 decoder](../codec/progressive_arm64.h) keeps one working band per JPEG component. It stores DC values separately. Between AC scans it packs each group of 16 coefficients at its smallest supported width, with a raw fallback for dense bands. The original per-image limit still applies to the uncompressed dimensions. Only the pages needed for each band are committed. Temporary storage belongs to the current decode.
 

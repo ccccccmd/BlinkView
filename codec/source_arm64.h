@@ -21,7 +21,7 @@ static void skip_input(j_decompress_ptr d, long bytes) {
     size_t n=(size_t)bytes;
     while (n>d->src->bytes_in_buffer) {
         n-=d->src->bytes_in_buffer;
-        refill(d);
+        d->src->fill_input_buffer(d);
     }
     d->src->next_input_byte+=n;
     d->src->bytes_in_buffer-=n;
