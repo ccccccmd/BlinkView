@@ -9,6 +9,20 @@ static int tile_candidate(const struct Request *r) {
            r->h<((uint64_t)r->ih*r->eighths+7)/8;
 }
 
+/* A preview can still use packed bands without a snapshot. Cropped
+ * output can only stream with a complete set of independent readers. */
+static int buffered_bands(struct Session *s,const struct Request *r) {
+    j_decompress_ptr d=&s->d;
+    int dc_first=d->progressive_mode && !d->arith_code && d->comps_in_scan==d->num_components &&
+                 d->Ss==0 && d->Se==0 && d->Ah==0;
+    struct Scans *set=s->store->scans;
+    if (set && !dc_first) resume_file(s,set->loaded-set->source.bytes_in_buffer);
+    if (!s->store->scans) s->store->tile=0;
+    d->buffered_image=r->preview || s->store->tile;
+    if (d->buffered_image) d->do_block_smoothing=FALSE;
+    return d->buffered_image && dc_first;
+}
+
 static int begin_tile(struct Session *s) {
     j_decompress_ptr d=&s->d;
     int state;
